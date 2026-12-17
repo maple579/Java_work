@@ -1,0 +1,24 @@
+# Maven
+target/
+*.jar
+!campus-*/src/**/*.jar
+
+# IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# 运行日志与本机配置
+logs/
+*.log
+campus-server/src/main/resources/db.properties
+
+# 打包产物
+dist/
+*.exe
+
+# OS
+.DS_Store
+Thumbs.db
