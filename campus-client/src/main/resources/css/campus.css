@@ -1,0 +1,10 @@
+/* 公共样式（负责人 C，任务 C06）。其他成员只使用这里定义的样式类，不在自己的页面里另写全局样式。 */
+
+.root {
+    -fx-font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    -fx-font-size: 14px;
+}
+
+.error-text {
+    -fx-text-fill: #c0392b;
+}

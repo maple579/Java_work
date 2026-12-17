@@ -23,15 +23,15 @@
 
 | 层次 | 选用技术 | 用途 |
 |---|---|---|
-| 开发与构建 | JDK 26.0.2.1、IntelliJ IDEA、Maven 3.9.16、Git | 多模块构建和协作版本管理 |
-| 桌面界面 | JavaFX 27.0.1、FXML、CSS | 各角色页面和地图 |
+| 开发与构建 | JDK 21 及以上、IntelliJ IDEA、Maven 3.9 及以上、Git | 多模块构建和协作版本管理 |
+| 桌面界面 | JavaFX 21（由 Maven 自动下载）、FXML、CSS | 各角色页面和地图 |
 | 网络通信 | Java TCP Socket、Gson、UTF-8 JSON | 请求响应和订单状态推送 |
 | 多线程 | ExecutorService | 服务端同时处理多个客户端 |
 | 数据访问 | MySQL 8.0、JDBC、Connector/J | 预编译语句、多表查询和事务 |
 | 文件与算法 | Java IO、邻接表、PriorityQueue、Dijkstra | 操作日志、CSV 导出、最短路径 |
 | 测试 | JUnit 5 | 路径算法和并发抢单测试 |
 
-本机已有上述 JDK、JavaFX SDK、IDEA 自带 Maven 和 MySQL。**MySQL 登录和完整联调仍待实测。** 第三方依赖由组长在父 POM 统一版本。
+第三方依赖在父 POM 中统一版本，组员只需安装 JDK、Maven 和 MySQL。**MySQL 登录和完整联调仍待实测。**
 
 ### 2.1 运行方式
 
@@ -115,7 +115,7 @@ Maven 多模块。客户端按 MVC 组织，服务端分为请求处理、业务
 | 消息格式 | 每行一条 UTF-8 JSON。请求含 `requestId`、`type`、`data`，响应回传 `requestId`、结果码和数据 | A 提供样例，全员遵守 |
 | 权限校验 | 服务端从连接会话取得账号和角色，操作订单前核对是否属于本人 | B 提供方法，C、D 调用 |
 | 支付和退款 | 扣余额、扣库存、改订单状态放在同一事务，失败一起回滚。退款前先检查订单状态，防止重复退款 | B 提供事务工具，C 实现支付，D 实现退款 |
-| 抢单 | 执行 `UPDATE orders SET rider_id = ?, status='配送中' WHERE id=? AND status='待配送' AND rider_id IS NULL`，受影响行数为 1 才算抢到 | D 实现，A 配合测试 |
+| 抢单 | 执行 `UPDATE orders SET rider_id = ?, status = 'DELIVERING' WHERE id = ? AND status = 'WAITING_DELIVERY' AND rider_id IS NULL`，受影响行数为 1 才算抢到 | D 实现，A 配合测试 |
 | 状态推送 | 先提交数据库事务，再推送给相关客户端。客户端重新登录后按订单号重新查询 | A 提供通道，C、D 接入 |
 | 地图 | B 提供节点和道路数据，A 计算路径并提供地图组件，C、D 调用显示 | A、B、C、D |
 
@@ -142,7 +142,7 @@ Maven 多模块。客户端按 MVC 组织，服务端分为请求处理、业务
 | 编号 | 表名 | 数据用途 |
 |---|---|---|
 | DB01 | `users` | 账号、密码、角色（学生、商家、骑手、管理员）、虚拟余额 |
-| DB02 | `merchants` | 店铺名称、所属账号、取餐地图节点 |
+| DB02 | `shops` | 店铺名称、所属商家账号、取餐地图节点 |
 | DB03 | `products` | 所属店铺、商品名、价格、库存、是否上架、图片文件名 |
 | DB04 | `orders` | 学生、商家、骑手、收货地图节点、总金额、状态、下单时间 |
 | DB05 | `order_items` | 所属订单、商品名称和单价快照、数量 |
