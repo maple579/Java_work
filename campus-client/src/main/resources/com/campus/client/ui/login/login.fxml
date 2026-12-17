@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- 登录页（负责人 B，任务 B04）。fx:id 对应 LoginController 里的同名字段 -->
+<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+      fx:controller="com.campus.client.ui.login.LoginController"
+      alignment="CENTER" spacing="10" style="-fx-padding: 0 340 0 340;">
+    <Label text="校园外卖及智能配送系统" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
+    <TextField fx:id="usernameField" promptText="账号，例如 student01"/>
+    <PasswordField fx:id="passwordField" promptText="密码"/>
+    <Button text="登录" defaultButton="true" maxWidth="Infinity" onAction="#onLogin"/>
+    <Label fx:id="errorLabel" styleClass="error-text"/>
+    <Label text="演示账号：student01 / merchant01 / rider01 / rider02 / admin01，密码 123456"
+           style="-fx-text-fill: gray; -fx-font-size: 12px;"/>
+</VBox>
