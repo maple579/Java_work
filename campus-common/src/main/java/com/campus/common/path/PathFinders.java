@@ -8,7 +8,6 @@ public final class PathFinders {
     }
 
     public static PathFinder create(MapData map) {
-        // A05：实现 DijkstraPathFinder 后，把下一行改成 return new DijkstraPathFinder(map);
-        return new StubPathFinder(map);
+        return new DijkstraPathFinder(map);
     }
 }
