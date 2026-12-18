@@ -13,6 +13,7 @@ out/
 # 运行日志与本机配置
 logs/
 *.log
+data/
 campus-server/src/main/resources/db.properties
 
 # 打包产物

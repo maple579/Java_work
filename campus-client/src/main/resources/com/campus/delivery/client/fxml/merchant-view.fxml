@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.campus.delivery.client.controller.MerchantController">
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="14.0" styleClass="header">
+            <padding>
+                <Insets bottom="12.0" left="20.0" right="20.0" top="12.0" />
+            </padding>
+            <Label styleClass="header-title" text="CampusDelivery · 商家端" />
+            <Label fx:id="shopNameLabel" styleClass="header-text" text="店铺" />
+            <Label fx:id="openLabel" styleClass="header-text" text="营业状态" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Button onAction="#onLogout" styleClass="ghost-button" text="退出登录" />
+        </HBox>
+    </top>
+    <center>
+        <TabPane tabClosingPolicy="UNAVAILABLE">
+            <Tab text="订单">
+                <VBox spacing="10.0" styleClass="content">
+                    <padding>
+                        <Insets bottom="16.0" left="16.0" right="16.0" top="16.0" />
+                    </padding>
+                    <HBox alignment="CENTER_LEFT" spacing="8.0">
+                        <Button onAction="#onAcceptOrder" text="接单" />
+                        <Button onAction="#onRejectOrder" text="拒单并退款" />
+                        <Button onAction="#onPrepareOrder" text="确认出餐" />
+                        <Button onAction="#onRefreshOrders" text="刷新" />
+                        <Label styleClass="hint" text="新订单和新状态会自动刷新；收到新订单后可直接在这里接单" />
+                    </HBox>
+                    <TableView fx:id="orderTable" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="orderNoColumn" prefWidth="180.0" text="订单号" />
+                            <TableColumn fx:id="orderItemsColumn" prefWidth="180.0" text="商品" />
+                            <TableColumn fx:id="orderTotalColumn" prefWidth="80.0" text="金额" />
+                            <TableColumn fx:id="orderStatusColumn" prefWidth="90.0" text="状态" />
+                            <TableColumn fx:id="orderAddressColumn" prefWidth="230.0" text="收货信息" />
+                            <TableColumn fx:id="orderCreatedColumn" prefWidth="110.0" text="下单时间" />
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+            <Tab text="商品">
+                <VBox spacing="10.0" styleClass="content">
+                    <padding>
+                        <Insets bottom="16.0" left="16.0" right="16.0" top="16.0" />
+                    </padding>
+                    <HBox alignment="CENTER_LEFT" spacing="8.0">
+                        <Button onAction="#onNewProduct" text="新增商品" />
+                        <Button onAction="#onEditProduct" text="编辑" />
+                        <Button onAction="#onDeleteProduct" text="删除" />
+                        <Button onAction="#onToggleOnSale" text="上架/下架" />
+                        <Button onAction="#onAdjustStock" text="调整库存" />
+                        <Button onAction="#onManageCategories" text="分类管理" />
+                        <Button onAction="#onRefreshProducts" text="刷新" />
+                    </HBox>
+                    <TableView fx:id="productTable" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="productNameColumn" prefWidth="150.0" text="商品" />
+                            <TableColumn fx:id="productCategoryColumn" prefWidth="80.0" text="分类" />
+                            <TableColumn fx:id="productPriceColumn" prefWidth="80.0" text="价格" />
+                            <TableColumn fx:id="productStockColumn" prefWidth="70.0" text="库存" />
+                            <TableColumn fx:id="productOnSaleColumn" prefWidth="80.0" text="状态" />
+                            <TableColumn fx:id="productImageColumn" prefWidth="80.0" text="图片" />
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+            <Tab text="店铺">
+                <VBox spacing="10.0" styleClass="content" maxWidth="460.0">
+                    <padding>
+                        <Insets bottom="16.0" left="16.0" right="16.0" top="16.0" />
+                    </padding>
+                    <Label styleClass="section-title" text="店铺资料与营业状态" />
+                    <Label text="店铺名称" />
+                    <TextField fx:id="shopNameField" prefWidth="360.0" />
+                    <CheckBox fx:id="openCheckBox" text="营业中（关闭后学生将看不到本店商品）" />
+                    <Label fx:id="pickupNodeLabel" styleClass="hint" />
+                    <Button onAction="#onSaveShop" prefWidth="160.0" styleClass="primary-button" text="保存店铺设置" />
+                </VBox>
+            </Tab>
+            <Tab text="经营统计">
+                <VBox spacing="10.0" styleClass="content">
+                    <padding>
+                        <Insets bottom="16.0" left="16.0" right="16.0" top="16.0" />
+                    </padding>
+                    <Label styleClass="section-title" text="已完成订单统计" />
+                    <Label fx:id="statsLabel" styleClass="stats" wrapText="true" />
+                    <Button onAction="#onRefreshStats" text="刷新统计" />
+                    <Label styleClass="hint" text="统计只包含已完成订单，自动排除取消与退款订单。" wrapText="true" />
+                </VBox>
+            </Tab>
+        </TabPane>
+    </center>
+</BorderPane>
