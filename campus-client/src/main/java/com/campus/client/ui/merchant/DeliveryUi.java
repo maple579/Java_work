@@ -1,0 +1,74 @@
+package com.campus.client.ui.merchant;
+
+import com.campus.client.AppContext;
+import com.campus.client.Navigator;
+import com.campus.client.net.Net;
+import com.campus.common.model.Order;
+import com.campus.common.protocol.MessageType;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** 商家端和骑手端共用的订单表格、页头和按钮。 */
+public final class DeliveryUi {
+    private DeliveryUi() {}
+
+    public static HBox header(String title, Runnable refresh) {
+        Label name = new Label(title);
+        name.getStyleClass().add("page-title");
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        HBox header = new HBox(12, name, space, new Label(AppContext.currentUser().displayName()),
+                button("刷新", refresh), button("退出登录", () ->
+                Net.call(MessageType.LOGOUT, null, ignored -> Navigator.showLogin())));
+        header.getStyleClass().add("student-header");
+        return header;
+    }
+
+    public static Button button(String title, Runnable action) {
+        Button button = new Button(title);
+        button.setOnAction(event -> action.run());
+        return button;
+    }
+
+    public static <T> TableColumn<T, String> column(String title, Function<T, String> value) {
+        TableColumn<T, String> column = new TableColumn<>(title);
+        column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        return column;
+    }
+
+    public static TableView<Order> orderTable() {
+        TableView<Order> table = new TableView<>();
+        table.getColumns().add(column("订单编号", Order::orderNo));
+        table.getColumns().add(column("店铺", Order::shopName));
+        table.getColumns().add(column("收货点", Order::destNodeName));
+        table.getColumns().add(column("订单金额", o -> "¥" + o.totalAmount()));
+        table.getColumns().add(column("状态", o -> o.status().label()));
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.setPlaceholder(new Label("暂无订单"));
+        return table;
+    }
+
+    public static void setOrders(TableView<Order> table, List<Order> orders) {
+        Order selected = table.getSelectionModel().getSelectedItem();
+        table.getItems().setAll(orders);
+        if (selected != null) {
+            orders.stream().filter(o -> o.id() == selected.id()).findFirst()
+                    .ifPresent(o -> table.getSelectionModel().select(o));
+        }
+    }
+
+    public static String orderDetails(Order order) {
+        if (order == null) return "请选择订单";
+        return order.orderNo() + " · " + order.status().label()
+                + "\n" + order.items().stream().map(i -> i.productName() + " × " + i.quantity())
+                .collect(Collectors.joining("，"))
+                + "\n收货点：" + order.destNodeName() + "    ¥" + order.totalAmount();
+    }
+}
