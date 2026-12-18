@@ -1,20 +1,22 @@
 package com.campus.client.net;
 
+import com.campus.common.protocol.Json;
 import com.campus.common.protocol.Message;
+import com.google.gson.JsonParseException;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.Socket;
 import java.util.function.Consumer;
 
-/**
- * 真实的 Socket 连接（负责人 A，任务 A04）。
- * <p>
- * 要求：连接 host:port；send 把 Json.toLine(message) 加换行写出（UTF-8，写操作加锁）；
- * start 启动一个后台守护线程逐行读取，Json.parseLine 后交给 receiver；
- * 读到流结束或异常时调用 Net.connectionLost(原因)。
- */
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/** 后台线程读消息，Net 负责把响应和推送转交 JavaFX 线程。 */
 public class SocketTransport implements Transport {
     private final String host;
     private final int port;
+    private Socket socket;
 
     public SocketTransport(String host, int port) {
         this.host = host;
@@ -23,16 +25,45 @@ public class SocketTransport implements Transport {
 
     @Override
     public void start(Consumer<Message> receiver) throws IOException {
-        throw new IOException("SocketTransport 尚未实现（A04），无法连接 " + host + ":" + port
-                + "。开发界面请运行 MockClientMain。");
+        socket = new Socket(host, port);
+        Thread.ofPlatform().daemon().name("campus-receiver").start(() -> receive(receiver));
+    }
+
+    private void receive(Consumer<Message> receiver) {
+        String reason = "服务端已关闭";
+        try {
+            var in = new BufferedReader(new InputStreamReader(socket.getInputStream(), UTF_8));
+            String line;
+            while ((line = in.readLine()) != null) {
+                receiver.accept(Json.parseLine(line));
+            }
+        } catch (IOException | JsonParseException e) {
+            reason = e.getMessage();
+        } finally {
+            if (!socket.isClosed()) {
+                close();
+                Net.connectionLost(reason);
+            }
+        }
     }
 
     @Override
-    public void send(Message message) throws IOException {
-        throw new IOException("未连接服务端");
+    public synchronized void send(Message message) throws IOException {
+        if (socket == null || socket.isClosed()) {
+            throw new IOException("未连接服务端");
+        }
+        socket.getOutputStream().write((Json.toLine(message) + "\n").getBytes(UTF_8));
     }
 
     @Override
     public void close() {
+        if (socket == null) {
+            return;
+        }
+        try {
+            socket.close();
+        } catch (IOException e) {
+            System.err.println("关闭连接失败：" + e.getMessage());
+        }
     }
 }
