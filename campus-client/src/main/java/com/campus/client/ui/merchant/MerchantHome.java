@@ -86,13 +86,8 @@ public final class MerchantHome extends BorderPane {
     }
 
     private void refresh() {
-        Net.call(MessageType.MY_SHOP_PRODUCTS, null, (List<Product> list) -> {
-            Product selected = products.getSelectionModel().getSelectedItem();
-            products.getItems().setAll(list);
-            if (selected != null) list.stream().filter(p -> p.id() == selected.id()).findFirst()
-                    .ifPresent(p -> products.getSelectionModel().select(p));
-        });
-        Net.call(MessageType.SHOP_ORDERS, null, (List<Order> list) -> setOrders(orders, list));
+        Net.call(MessageType.MY_SHOP_PRODUCTS, null, (List<Product> list) -> setRows(products, list, Product::id));
+        Net.call(MessageType.SHOP_ORDERS, null, (List<Order> list) -> setRows(orders, list, Order::id));
     }
 
     private void editProduct(Product product) {
@@ -101,7 +96,6 @@ public final class MerchantHome extends BorderPane {
         TextField name = new TextField(product == null ? "" : product.name());
         TextField price = new TextField(product == null ? "" : product.price().toPlainString());
         TextField stock = new TextField(product == null ? "" : String.valueOf(product.stock()));
-        TextField image = new TextField(product == null || product.imageFile() == null ? "" : product.imageFile());
         CheckBox onSale = new CheckBox("上架");
         onSale.setSelected(product == null || product.onSale());
         GridPane form = new GridPane();
@@ -110,15 +104,18 @@ public final class MerchantHome extends BorderPane {
         form.addRow(0, new Label("名称"), name);
         form.addRow(1, new Label("价格"), price);
         form.addRow(2, new Label("库存"), stock);
-        form.addRow(3, new Label("图片文件名"), image);
-        form.add(onSale, 1, 4);
+        form.add(onSale, 1, 3);
         dialog.getDialogPane().setContent(form);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         if (dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+            if (product != null && !products.getItems().contains(product)) {
+                new Alert(Alert.AlertType.WARNING, "商品或库存已变化，请重新打开商品修改").showAndWait();
+                return;
+            }
             try {
                 SaveProductReq req = new SaveProductReq(product == null ? null : product.id(),
                         name.getText(), new BigDecimal(price.getText()), Integer.parseInt(stock.getText()),
-                        onSale.isSelected(), image.getText().isBlank() ? null : image.getText());
+                        onSale.isSelected());
                 Net.call(MessageType.SAVE_PRODUCT, req, (Product saved) -> refresh());
             } catch (NumberFormatException e) {
                 new Alert(Alert.AlertType.WARNING, "价格和库存必须为有效数字").showAndWait();
@@ -130,7 +127,7 @@ public final class MerchantHome extends BorderPane {
         Product p = products.getSelectionModel().getSelectedItem();
         if (p == null) return;
         Net.call(MessageType.SAVE_PRODUCT, new SaveProductReq(p.id(), p.name(), p.price(), p.stock(),
-                !p.onSale(), p.imageFile()), (Product saved) -> refresh());
+                !p.onSale()), (Product saved) -> refresh());
     }
 
     private void act(MessageType type) {

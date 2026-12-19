@@ -1,6 +1,5 @@
 package com.campus.client.net;
 
-import com.campus.client.ui.admin.AdminMock;
 import com.campus.client.ui.login.LoginMock;
 import com.campus.client.ui.map.MapMock;
 import com.campus.client.ui.merchant.MerchantMock;
@@ -14,7 +13,6 @@ public final class MockData {
 
     public static void install(MockTransport mock) {
         LoginMock.install(mock);     // B
-        AdminMock.install(mock);     // B
         MapMock.install(mock);       // A
         StudentMock.install(mock);   // C
         MerchantMock.install(mock);  // D

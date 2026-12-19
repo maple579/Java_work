@@ -1,5 +1,6 @@
 package com.campus.client.ui.login;
 
+import com.campus.client.ClientApp;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 
@@ -12,6 +13,7 @@ public final class LoginView {
     }
 
     public static Parent create() {
+        if (ClientApp.isMockMode()) return LoginMock.preview();
         try {
             return FXMLLoader.load(LoginView.class.getResource("login.fxml"));
         } catch (IOException e) {

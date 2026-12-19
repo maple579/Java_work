@@ -82,15 +82,21 @@ class DeliveryFlowTest {
     @Test
     void merchantCanSaveProductButNotOtherShopsProduct() {
         Message saved = call(merchant, MessageType.SAVE_PRODUCT,
-                new SaveProductReq(null, "新商品", new BigDecimal("8.00"), 10, true, null));
+                new SaveProductReq(null, "新商品", new BigDecimal("8.00"), 10, true));
         assertEquals(ResultCode.OK, saved.code(), saved.message());
         Product p = Json.fromTree(saved.data(), Product.class);
         assertEquals(950, p.shopId());
-        SaveProductReq change = new SaveProductReq(p.id(), p.name(), p.price(), 7, false, null);
+        SaveProductReq change = new SaveProductReq(p.id(), p.name(), p.price(), 7, false);
         assertEquals(ResultCode.FORBIDDEN, call(otherMerchant, MessageType.SAVE_PRODUCT, change).code());
         assertEquals(ResultCode.OK, call(merchant, MessageType.SAVE_PRODUCT, change).code());
         assertEquals(ResultCode.BAD_REQUEST, call(merchant, MessageType.SAVE_PRODUCT,
-                new SaveProductReq(p.id(), p.name(), p.price(), -1, false, null)).code());
+                new SaveProductReq(p.id(), p.name(), p.price(), -1, false)).code());
+    }
+
+    @Test
+    void rejectSubCentPriceInsteadOfRounding() {
+        var req = new SaveProductReq(null, "测试商品", new BigDecimal("0.001"), 1, true);
+        assertEquals(ResultCode.BAD_REQUEST, call(merchant, MessageType.SAVE_PRODUCT, req).code());
     }
 
     @Test
@@ -128,6 +134,14 @@ class DeliveryFlowTest {
         assertEquals(ResultCode.OK, delivered.code(), delivered.message());
         assertEquals(OrderStatus.DELIVERED, Json.<Order>fromTree(delivered.data(), Order.class).status());
         assertEquals(ResultCode.OK, call(student, MessageType.CONFIRM_RECEIPT, id).code());
+
+        Message reply = call(student, MessageType.MY_ORDERS, null);
+        assertEquals(ResultCode.OK, reply.code());
+        List<Order> orders = Json.fromTree(reply.data(), MessageType.MY_ORDERS.responseType());
+        Order completed = orders.stream().filter(o -> o.id() == id.id()).findFirst().orElseThrow();
+        assertEquals(OrderStatus.COMPLETED, completed.status());
+        assertEquals(winner.userId(), completed.riderId());
+        assertEquals(new BigDecimal("15.00"), completed.totalAmount());
     }
 
     private Order placeOrder() {

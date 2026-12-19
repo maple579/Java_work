@@ -13,9 +13,10 @@ import javafx.scene.layout.Region;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
-/** 商家端和骑手端共用的订单表格、页头和按钮。 */
+/** 各角色页面共用的表格、页头和按钮。 */
 public final class DeliveryUi {
     private DeliveryUi() {}
 
@@ -24,7 +25,7 @@ public final class DeliveryUi {
         name.getStyleClass().add("page-title");
         Region space = new Region();
         HBox.setHgrow(space, Priority.ALWAYS);
-        HBox header = new HBox(12, name, space, new Label(AppContext.currentUser().displayName()),
+        HBox header = new HBox(12, name, space, new Label(AppContext.currentUser().displayName() + " · " + AppContext.currentUser().username()),
                 button("刷新", refresh), button("退出登录", () ->
                 Net.call(MessageType.LOGOUT, null, ignored -> Navigator.showLogin())));
         header.getStyleClass().add("student-header");
@@ -55,12 +56,15 @@ public final class DeliveryUi {
         return table;
     }
 
-    public static void setOrders(TableView<Order> table, List<Order> orders) {
-        Order selected = table.getSelectionModel().getSelectedItem();
-        table.getItems().setAll(orders);
+    /** 以编号恢复选择，避免刷新后把操作按钮指向另一行。 */
+    public static <T> void setRows(TableView<T> table, List<T> rows, ToLongFunction<T> id) {
+        var selection = table.getSelectionModel();
+        T selected = selection.getSelectedItem();
+        selection.clearSelection();
+        table.getItems().setAll(rows);
         if (selected != null) {
-            orders.stream().filter(o -> o.id() == selected.id()).findFirst()
-                    .ifPresent(o -> table.getSelectionModel().select(o));
+            rows.stream().filter(row -> id.applyAsLong(row) == id.applyAsLong(selected))
+                    .findFirst().ifPresent(selection::select);
         }
     }
 

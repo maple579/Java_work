@@ -1,20 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.PasswordField?>
-<?import javafx.scene.control.TextField?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 
-<!-- 登录页（负责人 B，任务 B04）。fx:id 对应 LoginController 里的同名字段 -->
-<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
-      fx:controller="com.campus.client.ui.login.LoginController"
-      alignment="CENTER" spacing="10" style="-fx-padding: 0 340 0 340;">
-    <Label text="校园外卖及智能配送系统" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
-    <TextField fx:id="usernameField" promptText="账号，例如 student01"/>
-    <PasswordField fx:id="passwordField" promptText="密码"/>
-    <Button text="登录" defaultButton="true" maxWidth="Infinity" onAction="#onLogin"/>
-    <Label fx:id="errorLabel" styleClass="error-text"/>
-    <Label text="演示账号：student01 / merchant01 / rider01 / rider02 / admin01，密码 123456"
-           style="-fx-text-fill: gray; -fx-font-size: 12px;"/>
-</VBox>
+<StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+           fx:controller="com.campus.client.ui.login.LoginController">
+    <VBox fx:id="form" alignment="CENTER_LEFT" spacing="10" styleClass="card"
+          maxWidth="410" maxHeight="-Infinity">
+        <Label text="校园外卖及智能配送系统" styleClass="page-title"/>
+        <Label fx:id="subtitle" text="登录后继续查看你的订单和个人信息" styleClass="muted-text"/>
+        <TextField fx:id="usernameField" promptText="账号"/>
+        <VBox fx:id="profile" spacing="10" visible="false" managed="false">
+            <TextField fx:id="displayName" promptText="昵称"/>
+            <ComboBox fx:id="role" maxWidth="Infinity"/>
+            <VBox fx:id="merchant" spacing="10" visible="false" managed="false">
+                <TextField fx:id="shopName" promptText="店铺名称"/>
+                <ComboBox fx:id="pickup" promptText="选择店铺取餐点" maxWidth="Infinity"/>
+            </VBox>
+        </VBox>
+        <PasswordField fx:id="passwordField" promptText="密码"/>
+        <PasswordField fx:id="confirm" promptText="再次输入密码" visible="false" managed="false"/>
+        <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity"/>
+        <Button fx:id="submit" text="登录" styleClass="primary-button" defaultButton="true"
+                maxWidth="Infinity" onAction="#onSubmit"/>
+        <Button fx:id="toggle" text="没有账号？立即注册" styleClass="text-button"
+                maxWidth="Infinity" onAction="#switchMode"/>
+    </VBox>
+</StackPane>

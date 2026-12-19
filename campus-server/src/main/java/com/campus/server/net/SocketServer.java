@@ -118,7 +118,6 @@ public class SocketServer implements AutoCloseable, Push.Service {
             case MERCHANT -> user.id() == ownerId;
             case RIDER -> order.status() == OrderStatus.WAITING_DELIVERY
                     || (order.riderId() != null && user.id() == order.riderId());
-            case ADMIN -> false;
         };
     }
 

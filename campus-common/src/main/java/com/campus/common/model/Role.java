@@ -4,8 +4,7 @@ package com.campus.common.model;
 public enum Role {
     STUDENT("学生"),
     MERCHANT("商家"),
-    RIDER("骑手"),
-    ADMIN("管理员");
+    RIDER("骑手");
 
     private final String label;
 

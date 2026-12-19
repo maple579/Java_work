@@ -51,7 +51,6 @@ public abstract class User {
             case STUDENT -> new Student(id, username, displayName, balance);
             case MERCHANT -> new Merchant(id, username, displayName, balance);
             case RIDER -> new Rider(id, username, displayName, balance);
-            case ADMIN -> new Admin(id, username, displayName, balance);
         };
     }
 }

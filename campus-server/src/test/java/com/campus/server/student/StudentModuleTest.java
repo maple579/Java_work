@@ -4,6 +4,8 @@ import com.campus.common.dto.CartLine;
 import com.campus.common.dto.Empty;
 import com.campus.common.dto.IdReq;
 import com.campus.common.dto.PlaceOrderReq;
+import com.campus.common.dto.RechargeReq;
+import com.campus.common.dto.UserInfo;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderItem;
 import com.campus.common.model.OrderStatus;
@@ -90,6 +92,59 @@ class StudentModuleTest {
     }
 
     @Test
+    void rechargeEmptyAccountAndRetryPayment() throws SQLException {
+        update("UPDATE users SET balance = 0 WHERE id = 901");
+        CartLine dish = new CartLine(901, 1);
+        assertEquals(ResultCode.INSUFFICIENT_BALANCE, buy(alice, dish).code());
+        Message result = call(alice, MessageType.RECHARGE, new RechargeReq(new BigDecimal("20.50")));
+        assertEquals(ResultCode.OK, result.code(), result.message());
+        UserInfo user = Json.fromTree(result.data(), UserInfo.class);
+        assertEquals(alice.userId(), user.id());
+        assertEquals(new BigDecimal("20.50"), user.balance());
+        assertEquals(ResultCode.OK, buy(alice, dish).code());
+        assertEquals("5.00", value("SELECT balance FROM users WHERE id = 901"));
+        assertEquals("100.00", value("SELECT balance FROM users WHERE id = 902"));
+    }
+
+    @Test
+    void rejectInvalidOrUnauthorizedRecharge() throws SQLException {
+        for (String amount : List.of("0", "-5", "0.001", "99999999.99", "100000000")) {
+            assertEquals(ResultCode.BAD_REQUEST, call(alice, MessageType.RECHARGE, new RechargeReq(new BigDecimal(amount))).code());
+        }
+        assertEquals(ResultCode.BAD_REQUEST, call(alice, MessageType.RECHARGE, new RechargeReq(null)).code());
+        RechargeReq req = new RechargeReq(BigDecimal.ONE);
+        assertEquals(ResultCode.NOT_LOGGED_IN, call(new Session(), MessageType.RECHARGE, req).code());
+        for (Role role : List.of(Role.MERCHANT, Role.RIDER)) {
+            assertEquals(ResultCode.FORBIDDEN, call(Session.loggedIn(903, "test_c3", role), MessageType.RECHARGE, req).code());
+        }
+        checkUnchanged();
+    }
+
+    @Test
+    void reserveRoomForPossibleRefund() throws SQLException {
+        assertEquals(ResultCode.OK, buy(alice, new CartLine(901, 1)).code());
+        RechargeReq tooMuch = new RechargeReq(new BigDecimal("99999900.00"));
+        assertEquals(ResultCode.BAD_REQUEST, call(alice, MessageType.RECHARGE, tooMuch).code());
+        assertEquals("84.50", value("SELECT balance FROM users WHERE id = 901"));
+    }
+
+    @Test
+    void concurrentRechargesBothCount() throws Exception {
+        var start = new CyclicBarrier(2);
+        Callable<ResultCode> recharge = () -> {
+            start.await();
+            return call(alice, MessageType.RECHARGE, new RechargeReq(new BigDecimal("0.01"))).code();
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(recharge);
+            var second = pool.submit(recharge);
+            assertEquals(ResultCode.OK, first.get());
+            assertEquals(ResultCode.OK, second.get());
+        }
+        assertEquals("100.02", value("SELECT balance FROM users WHERE id = 901"));
+    }
+
+    @Test
     void showOnlyOnSaleProductsInSelectedShop() {
         Message shopsReply = call(alice, MessageType.LIST_SHOPS, Empty.INSTANCE);
         assertEquals(ResultCode.OK, shopsReply.code());
@@ -100,8 +155,8 @@ class StudentModuleTest {
         assertEquals(ResultCode.OK, menu.code());
         List<Product> products = Json.fromTree(menu.data(), MessageType.LIST_PRODUCTS.responseType());
         assertEquals(2, products.size());
-        assertTrue(products.contains(new Product(901, 901, "鸡丁饭", new BigDecimal("15.50"), 10, true, null)));
-        assertTrue(products.contains(new Product(902, 901, "酸梅汤", new BigDecimal("4.00"), 1, true, null)));
+        assertTrue(products.contains(new Product(901, 901, "鸡丁饭", new BigDecimal("15.50"), 10, true)));
+        assertTrue(products.contains(new Product(902, 901, "酸梅汤", new BigDecimal("4.00"), 1, true)));
     }
 
     @Test
@@ -136,6 +191,15 @@ class StudentModuleTest {
         Message reply = buy(alice, new CartLine(901, 1), new CartLine(902, 2));
         assertEquals(ResultCode.OUT_OF_STOCK, reply.code());
         checkUnchanged();
+    }
+
+    @Test
+    void closedOrUnknownDestinationDoesNotCharge() throws SQLException {
+        for (int dest : List.of(12, -1)) {
+            var request = new PlaceOrderReq(901, dest, List.of(new CartLine(901, 1)));
+            assertEquals(ResultCode.BAD_REQUEST, call(alice, MessageType.PLACE_ORDER, request).code());
+            checkUnchanged();
+        }
     }
 
     @Test

@@ -13,7 +13,9 @@ import com.campus.server.core.*;
 import com.campus.server.db.Db;
 import com.campus.server.db.OrderReader;
 
+import java.math.BigDecimal;
 import java.sql.*;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,7 +59,7 @@ public class MerchantModule implements HandlerModule {
 
     private Product readProduct(ResultSet rs) throws SQLException {
         return new Product(rs.getLong("id"), rs.getLong("shop_id"), rs.getString("name"),
-                rs.getBigDecimal("price"), rs.getInt("stock"), rs.getBoolean("on_sale"), rs.getString("image_file"));
+                rs.getBigDecimal("price"), rs.getInt("stock"), rs.getBoolean("on_sale"));
     }
 
     private Product findProduct(Connection conn, long id, long shop) throws SQLException {
@@ -76,26 +78,25 @@ public class MerchantModule implements HandlerModule {
         ps.setBigDecimal(2, req.price());
         ps.setInt(3, req.stock());
         ps.setBoolean(4, req.onSale());
-        ps.setString(5, req.imageFile());
     }
 
     private Product saveProduct(Session session, SaveProductReq req) throws SQLException {
         if (req.name() == null || req.name().isBlank() || req.name().trim().length() > 64
                 || req.price() == null || req.price().signum() < 0 || req.stock() < 0
-                || req.price().compareTo(new java.math.BigDecimal("99999999.99")) > 0
-                || (req.imageFile() != null && req.imageFile().length() > 128)) {
-            throw new BizException(ResultCode.BAD_REQUEST, "请检查商品名称、价格、库存和图片文件名");
+                || req.price().stripTrailingZeros().scale() > 2
+                || req.price().compareTo(new BigDecimal("99999999.99")) > 0) {
+            throw new BizException(ResultCode.BAD_REQUEST, "请检查商品名称、价格（最多两位小数）、库存");
         }
         return Db.inTransaction(conn -> {
             long shop = shopId(conn, session);
             long id;
             if (req.id() == null) {
                 try (PreparedStatement ps = conn.prepareStatement("""
-                        INSERT INTO products (name, price, stock, on_sale, image_file, shop_id)
-                        VALUES (?, ?, ?, ?, ?, ?)
+                        INSERT INTO products (name, price, stock, on_sale, shop_id)
+                        VALUES (?, ?, ?, ?, ?)
                         """, Statement.RETURN_GENERATED_KEYS)) {
                     bindProduct(ps, req);
-                    ps.setLong(6, shop);
+                    ps.setLong(5, shop);
                     ps.executeUpdate();
                     try (ResultSet keys = ps.getGeneratedKeys()) {
                         if (!keys.next()) throw new SQLException("未取得商品编号");
@@ -104,14 +105,13 @@ public class MerchantModule implements HandlerModule {
                 }
             } else {
                 id = req.id();
-                findProduct(conn, id, shop);
                 try (PreparedStatement ps = conn.prepareStatement("""
-                        UPDATE products SET name=?, price=?, stock=?, on_sale=?, image_file=?
+                        UPDATE products SET name=?, price=?, stock=?, on_sale=?
                         WHERE id=? AND shop_id=?
                         """)) {
                     bindProduct(ps, req);
-                    ps.setLong(6, id);
-                    ps.setLong(7, shop);
+                    ps.setLong(5, id);
+                    ps.setLong(6, shop);
                     ps.executeUpdate();
                 }
             }
@@ -126,9 +126,6 @@ public class MerchantModule implements HandlerModule {
     private Order change(Session session, long id, OrderStatus from, OrderStatus to) throws SQLException {
         Order result = Db.inTransaction(conn -> {
             long shop = shopId(conn, session);
-            Order before = OrderReader.findById(conn, id);
-            if (before == null) throw new BizException(ResultCode.NOT_FOUND, "订单不存在");
-            if (before.shopId() != shop) throw new BizException(ResultCode.FORBIDDEN, "只能处理本店订单");
             try (PreparedStatement ps = conn.prepareStatement("""
                     UPDATE orders SET status = ? WHERE id = ? AND shop_id = ? AND status = ?
                     """)) {
@@ -136,27 +133,35 @@ public class MerchantModule implements HandlerModule {
                 ps.setLong(2, id);
                 ps.setLong(3, shop);
                 ps.setString(4, from.name());
-                if (ps.executeUpdate() != 1) throw new BizException(ResultCode.INVALID_STATE, "订单状态已变化，请刷新");
+                if (ps.executeUpdate() == 0) {
+                    Order order = OrderReader.findById(conn, id);
+                    if (order == null) throw new BizException(ResultCode.NOT_FOUND, "订单不存在");
+                    if (order.shopId() != shop) throw new BizException(ResultCode.FORBIDDEN, "只能处理本店订单");
+                    throw new BizException(ResultCode.INVALID_STATE, "订单状态已变化，请刷新");
+                }
             }
-            if (to == OrderStatus.REFUNDED) refund(conn, before);
-            return OrderReader.findById(conn, id);
+            Order order = OrderReader.findById(conn, id);
+            if (to == OrderStatus.REFUNDED) refund(conn, order);
+            return order;
         });
         Push.orderUpdated(result);
         return result;
     }
 
     private void refund(Connection conn, Order order) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("UPDATE users SET balance = balance + ? WHERE id = ?")) {
-            ps.setBigDecimal(1, order.totalAmount());
-            ps.setLong(2, order.studentId());
-            ps.executeUpdate();
-        }
+        // 与下单保持相同加锁顺序，按商品编号恢复库存，再退余额。
+        var items = order.items().stream().sorted(Comparator.comparingLong(OrderItem::productId)).toList();
         try (PreparedStatement ps = conn.prepareStatement("UPDATE products SET stock = stock + ? WHERE id = ?")) {
-            for (OrderItem item : order.items()) {
+            for (OrderItem item : items) {
                 ps.setInt(1, item.quantity());
                 ps.setLong(2, item.productId());
                 ps.executeUpdate();
             }
+        }
+        try (PreparedStatement ps = conn.prepareStatement("UPDATE users SET balance = balance + ? WHERE id = ?")) {
+            ps.setBigDecimal(1, order.totalAmount());
+            ps.setLong(2, order.studentId());
+            ps.executeUpdate();
         }
     }
 }

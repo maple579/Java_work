@@ -4,14 +4,13 @@ import com.campus.client.AppContext;
 import com.campus.client.ClientApp;
 import com.campus.client.Navigator;
 import com.campus.client.net.Net;
-import com.campus.common.dto.Empty;
 import com.campus.common.dto.MapData;
+import com.campus.common.dto.RechargeReq;
 import com.campus.common.dto.UserInfo;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderStatus;
 import com.campus.common.protocol.MessageType;
 import javafx.application.Platform;
-import javafx.event.ActionEvent;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -22,10 +21,13 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.math.BigDecimal;
+
 /** 学生首页。点餐和订单页共用顶部的账号、余额和导航。 */
 public final class StudentHome extends BorderPane {
     private final UserInfo student = AppContext.currentUser();
     private final Label balance = new Label();
+    private final Button rechargeButton = new Button("充值");
     private final Button menuButton = new Button("点餐");
     private final Button ordersButton = new Button("我的订单");
     private final MenuPane menu = new MenuPane(this);
@@ -43,15 +45,19 @@ public final class StudentHome extends BorderPane {
         Region bowl = new Region();
         bowl.getStyleClass().add("bowl");
         Label title = label("校园点餐", "page-title");
-        menuButton.setOnAction(this::navigate);
-        ordersButton.setOnAction(this::navigate);
+        menuButton.setOnAction(e -> showMenu());
+        ordersButton.setOnAction(e -> showOrders());
         Label account = label(student.displayName() + "  ·  " + student.username(), "muted-text");
+        account.setMinWidth(0);
+        balance.setMinWidth(Region.USE_PREF_SIZE);
         balance.getStyleClass().add("balance");
         showBalance(student);
+        rechargeButton.getStyleClass().add("primary-button");
+        rechargeButton.setOnAction(e -> new RechargeDialog(getScene().getWindow()).showAndWait().ifPresent(this::recharge));
         Button logout = new Button("退出登录");
         logout.getStyleClass().add("text-button");
-        logout.setOnAction(this::logout);
-        HBox header = new HBox(14, bowl, title, menuButton, ordersButton, spacer(), account, balance, logout);
+        logout.setOnAction(e -> Net.call(MessageType.LOGOUT, null, ignored -> Navigator.showLogin()));
+        HBox header = new HBox(10, bowl, title, menuButton, ordersButton, spacer(), account, balance, rechargeButton, logout);
         header.getStyleClass().add("student-header");
         setTop(header);
         showMenu();
@@ -67,14 +73,6 @@ public final class StudentHome extends BorderPane {
     private void setMap(MapData map) {
         menu.setDestinations(map.nodes());
         orders.setMap(map);
-    }
-
-    private void navigate(ActionEvent event) {
-        if (event.getSource() == menuButton) {
-            showMenu();
-        } else {
-            showOrders();
-        }
     }
 
     private void showMenu() {
@@ -112,6 +110,18 @@ public final class StudentHome extends BorderPane {
         }
     }
 
+    private void recharge(BigDecimal amount) {
+        rechargeButton.setDisable(true);
+        Net.call(MessageType.RECHARGE, new RechargeReq(amount), (UserInfo user) -> {
+            rechargeButton.setDisable(false);
+            showBalance(user);
+            menu.clearBalanceError();
+        }, message -> {
+            rechargeButton.setDisable(false);
+            Net.showError(message);
+        });
+    }
+
     private void refreshBalance() {
         if (ClientApp.isMockMode()) {
             balance.setText("余额  ¥" + StudentMock.balance());
@@ -121,19 +131,9 @@ public final class StudentHome extends BorderPane {
     }
 
     private void showBalance(UserInfo user) {
+        if (AppContext.currentUser() == null || AppContext.currentUser().id() != user.id()) return;
+        AppContext.setCurrentUser(user);
         balance.setText("余额  ¥" + user.balance());
-    }
-
-    private void logout(ActionEvent event) {
-        if (ClientApp.isMockMode()) {
-            Navigator.showLogin();
-        } else {
-            Net.call(MessageType.LOGOUT, null, this::loggedOut);
-        }
-    }
-
-    private void loggedOut(Empty reply) {
-        Navigator.showLogin();
     }
 
     // 两个页面共用的排版方法。

@@ -6,15 +6,12 @@ import com.campus.common.dto.IdReq;
 import com.campus.common.dto.MapData;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderStatus;
-import com.campus.common.path.PathFinders;
 import com.campus.common.protocol.MessageType;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.stage.Stage;
 
 import java.util.List;
 
@@ -67,8 +64,8 @@ public final class RiderHome extends BorderPane {
     }
 
     private void refresh() {
-        Net.call(MessageType.AVAILABLE_ORDERS, null, (List<Order> list) -> setOrders(available, list));
-        Net.call(MessageType.MY_DELIVERIES, null, (List<Order> list) -> setOrders(mine, list));
+        Net.call(MessageType.AVAILABLE_ORDERS, null, (List<Order> list) -> setRows(available, list, Order::id));
+        Net.call(MessageType.MY_DELIVERIES, null, (List<Order> list) -> setRows(mine, list, Order::id));
     }
 
     private void act(TableView<Order> table, boolean claim) {
@@ -87,17 +84,6 @@ public final class RiderHome extends BorderPane {
             new Alert(Alert.AlertType.INFORMATION, "地图尚未加载，请稍后重试").showAndWait();
             return;
         }
-        MapView view = new MapView(map);
-        view.showPath(PathFinders.create(map).shortestPath(order.pickupNodeId(), order.destNodeId()));
-        Stage window = new Stage();
-        window.initOwner(getScene().getWindow());
-        window.setTitle(order.shopName() + " → " + order.destNodeName());
-        ScrollPane scroll = new ScrollPane(view);
-        scroll.setFitToWidth(true);
-        scroll.setFitToHeight(true);
-        Scene scene = new Scene(scroll, 820, 660);
-        scene.getStylesheets().addAll(getScene().getStylesheets());
-        window.setScene(scene);
-        window.show();
+        MapView.showRoute(getScene(), map, order);
     }
 }

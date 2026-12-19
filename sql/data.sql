@@ -1,17 +1,6 @@
--- 校园外卖 · 演示数据（负责人 B）。在 schema.sql 之后执行。
--- 所有账号密码都是 123456（SHA-256 见下）。
-
-USE campus_delivery;
-
-INSERT INTO users (id, username, password_hash, display_name, role, balance) VALUES
-(1, 'student01',  '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '张同学',       'STUDENT',  100.00),
-(2, 'merchant01', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '第一食堂档口', 'MERCHANT', 0),
-(3, 'rider01',    '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '骑手小李',     'RIDER',    0),
-(4, 'rider02',    '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '骑手小王',     'RIDER',    0),
-(5, 'admin01',    '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '管理员',       'ADMIN',    0);
-
--- 珠海校区地图开始。已有演示库只执行本段到 COMMIT，无需重建库。
--- 与 MapMock 一致。2 号仍是店铺取餐点。12 号模拟封路，不代表校门实际状态。
+-- 仅初始化校园地图。账号在客户端注册，商品由商家添加。
+-- 已有注册数据可重复执行本文件，不要重新运行 schema.sql。
+-- 与 MapMock 一致。商家注册时自行选择取餐点。12 号模拟封路，不代表校门实际状态。
 -- 坐标仅供绘图，长度为考虑道路绕行后的估算米数。
 USE campus_delivery;
 START TRANSACTION;
@@ -42,16 +31,3 @@ INSERT INTO map_edges (from_node, to_node, length) VALUES
 (6, 8, 380), (7, 10, 300), (8, 9, 490), (10, 11, 650)
 ON DUPLICATE KEY UPDATE length = VALUES(length);
 COMMIT;
--- 珠海校区地图结束
-
-INSERT INTO shops (id, owner_id, name, pickup_node_id) VALUES
-(1, 2, '第一食堂·家常小炒', 2);
-
--- 冰镇酸梅汤库存只有 1，用于演示“两人同时购买只有一人成功”
-INSERT INTO products (id, shop_id, name, price, stock, on_sale, image_file) VALUES
-(1, 1, '宫保鸡丁饭', 15.00, 20, 1, NULL),
-(2, 1, '番茄炒蛋饭', 12.00, 20, 1, NULL),
-(3, 1, '红烧牛肉面', 18.00, 10, 1, NULL),
-(4, 1, '酸辣土豆丝',  8.00, 30, 1, NULL),
-(5, 1, '冰镇酸梅汤',  4.00,  1, 1, NULL),
-(6, 1, '鱼香肉丝饭', 14.00, 15, 0, NULL);

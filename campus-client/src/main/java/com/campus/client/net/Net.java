@@ -134,7 +134,7 @@ public final class Net {
         }
     }
 
-    private static void showError(String message) {
+    public static void showError(String message) {
         Alert alert = new Alert(Alert.AlertType.ERROR, message);
         alert.setHeaderText(null);
         alert.showAndWait();

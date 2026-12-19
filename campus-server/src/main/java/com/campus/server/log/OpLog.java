@@ -21,8 +21,8 @@ public final class OpLog {
 
     /** synchronized：多个线程同时写时排队，相当于 C++ 里加了一把互斥锁。 */
     public static synchronized void record(String username, String action, String detail) {
-        String line = LocalDateTime.now().format(TIME) + " | " + username + " | " + action + " | "
-                + detail.replace("\n", " ") + System.lineSeparator();
+        String line = LocalDateTime.now().format(TIME) + " | " + username + " | " + action + " | " + detail;
+        line = line.replace('\r', ' ').replace('\n', ' ') + System.lineSeparator();
         try {
             Files.createDirectories(file.toAbsolutePath().getParent());
             // 类似 Python 的 open(file, "a", encoding="utf-8").write(line)

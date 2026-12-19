@@ -1,36 +1,41 @@
 package com.campus.client.ui.login;
 
+import com.campus.client.AppContext;
+import com.campus.client.Navigator;
 import com.campus.client.net.MockTransport;
 import com.campus.common.dto.Empty;
-import com.campus.common.dto.LoginReq;
 import com.campus.common.dto.UserInfo;
 import com.campus.common.model.Role;
 import com.campus.common.protocol.MessageType;
-import com.campus.common.protocol.ResultCode;
+import javafx.geometry.Pos;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
-import java.util.Map;
 
-/** 假数据模式下的账号（负责人 B）。账号与 sql/data.sql 一致，任意密码都能登录。 */
+/** 只预览界面，不接收真实账号和密码。编号与离线订单中的角色对应。 */
 public final class LoginMock {
-    private static final Map<String, UserInfo> USERS = Map.of(
-            "student01", new UserInfo(1, "student01", "张同学", Role.STUDENT, new BigDecimal("100.00")),
-            "merchant01", new UserInfo(2, "merchant01", "第一食堂档口", Role.MERCHANT, BigDecimal.ZERO),
-            "rider01", new UserInfo(3, "rider01", "骑手小李", Role.RIDER, BigDecimal.ZERO),
-            "rider02", new UserInfo(4, "rider02", "骑手小王", Role.RIDER, BigDecimal.ZERO),
-            "admin01", new UserInfo(5, "admin01", "管理员", Role.ADMIN, BigDecimal.ZERO));
-
-    private static UserInfo current;  // 当前登录的人，给 MY_PROFILE 用
-
     public static void install(MockTransport mock) {
-        mock.on(MessageType.LOGIN, (LoginReq req) -> {
-            current = USERS.get(req.username());
-            if (current == null) {
-                throw new MockTransport.Fail(ResultCode.NOT_FOUND, "账号不存在");
-            }
-            return current;
-        });
         mock.on(MessageType.LOGOUT, (Empty req) -> Empty.INSTANCE);
-        mock.on(MessageType.MY_PROFILE, (Empty req) -> current);
+        mock.on(MessageType.MY_PROFILE, (Empty req) -> AppContext.currentUser());
+    }
+
+    static Parent preview() {
+        var title = new Label("离线界面预览");
+        title.getStyleClass().add("page-title");
+        var box = new VBox(12, title, new Label("数据仅供预览。注册和登录请运行 ClientMain。"));
+        box.setAlignment(Pos.CENTER);
+        box.getChildren().addAll(button(1, Role.STUDENT, "学生"), button(2, Role.MERCHANT, "商家"),
+                button(3, Role.RIDER, "骑手"));
+        box.getChildren().add(button(4, Role.RIDER, "第二名骑手"));
+        return box;
+    }
+
+    private static Button button(long id, Role role, String name) {
+        Button button = new Button(name);
+        button.setOnAction(e -> Navigator.goHome(new UserInfo(id, "离线预览", name, role, BigDecimal.ZERO)));
+        return button;
     }
 }

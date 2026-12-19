@@ -7,6 +7,7 @@ import com.campus.common.dto.CartLine;
 import com.campus.common.dto.Empty;
 import com.campus.common.dto.IdReq;
 import com.campus.common.dto.PlaceOrderReq;
+import com.campus.common.dto.RechargeReq;
 import com.campus.common.dto.UserInfo;
 import com.campus.common.model.MapNode;
 import com.campus.common.model.Order;
@@ -14,18 +15,17 @@ import com.campus.common.model.OrderItem;
 import com.campus.common.model.OrderStatus;
 import com.campus.common.model.Product;
 import com.campus.common.model.Shop;
+import com.campus.common.path.PathFinders;
 import com.campus.common.protocol.MessageType;
 import com.campus.common.protocol.ResultCode;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
-import javafx.event.ActionEvent;
 import javafx.util.Duration;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +35,7 @@ public final class StudentMock {
     private final MockTransport mock;
     private final Shop shop = new Shop(1, 2, "第一食堂·家常小炒", 2);
     private final Map<Long, Product> products = new LinkedHashMap<>();
-    private final Map<Long, Order> orders = new LinkedHashMap<>();
+    private final LinkedHashMap<Long, Order> orders = new LinkedHashMap<>();
     private static BigDecimal balance;
 
     private StudentMock(MockTransport mock) {
@@ -48,7 +48,7 @@ public final class StudentMock {
     }
 
     private void addProduct(long id, String name, String price, int stock) {
-        products.put(id, new Product(id, shop.id(), name, new BigDecimal(price), stock, true, null));
+        products.put(id, new Product(id, shop.id(), name, new BigDecimal(price), stock, true));
     }
 
     public static void install(MockTransport mock) {
@@ -57,6 +57,7 @@ public final class StudentMock {
         mock.on(MessageType.LIST_SHOPS, data::listShops);
         mock.on(MessageType.LIST_PRODUCTS, data::listProducts);
         mock.on(MessageType.PLACE_ORDER, data::placeOrder);
+        mock.on(MessageType.RECHARGE, data::recharge);
         mock.on(MessageType.MY_ORDERS, data::myOrders);
         mock.on(MessageType.CONFIRM_RECEIPT, data::confirmReceipt);
     }
@@ -64,6 +65,15 @@ public final class StudentMock {
     // 只供离线演示使用，避免覆盖登录模块给所有角色注册的 MY_PROFILE。
     static BigDecimal balance() {
         return balance;
+    }
+
+    private UserInfo recharge(RechargeReq request) {
+        if (!request.valid() || balance.add(request.amount()).compareTo(RechargeReq.MAX_BALANCE) > 0) {
+            throw new MockTransport.Fail(ResultCode.BAD_REQUEST, "充值金额无效或余额超出上限");
+        }
+        balance = balance.add(request.amount());
+        UserInfo user = AppContext.currentUser();
+        return new UserInfo(user.id(), user.username(), user.displayName(), user.role(), balance);
     }
 
     private List<Shop> listShops(Empty request) {
@@ -78,12 +88,13 @@ public final class StudentMock {
     }
 
     private List<Order> myOrders(Empty request) {
-        List<Order> history = new ArrayList<>(orders.values());
-        Collections.reverse(history);
-        return history;
+        return new ArrayList<>(orders.reversed().values());
     }
 
     private String destination(int id) {
+        if (!PathFinders.create(MapMock.MAP).shortestPath(shop.pickupNodeId(), id).reachable()) {
+            throw new MockTransport.Fail(ResultCode.BAD_REQUEST, "无法配送到该地点，请更换收货地点");
+        }
         for (MapNode node : MapMock.MAP.nodes()) {
             if (node.id() == id) {
                 return node.name();
@@ -113,7 +124,7 @@ public final class StudentMock {
             items.add(item);
             total = total.add(item.subtotal());
             remaining.put(p.id(), new Product(p.id(), p.shopId(), p.name(), p.price(),
-                    p.stock() - line.quantity(), true, p.imageFile()));
+                    p.stock() - line.quantity(), true));
         }
         if (total.compareTo(balance) > 0) {
             throw new MockTransport.Fail(ResultCode.INSUFFICIENT_BALANCE, "余额不足");
@@ -125,7 +136,7 @@ public final class StudentMock {
         Order order = new Order(id, "MOCK-" + id, 1, shop.id(), shop.name(), null, shop.pickupNodeId(),
                 request.destNodeId(), destName, total, OrderStatus.WAITING_ACCEPT, time, items);
         orders.put(id, order);
-        new Delivery(id).start();
+        simulateDelivery(id);
         return order;
     }
 
@@ -154,25 +165,15 @@ public final class StudentMock {
     }
 
     // 各订单分别计时。每 3 秒模拟一次商家或骑手操作，送达后等学生自己确认。
-    private class Delivery {
-        private final long orderId;
-        private final OrderStatus[] steps = {OrderStatus.COOKING, OrderStatus.WAITING_DELIVERY,
-                OrderStatus.DELIVERING, OrderStatus.DELIVERED};
-        private int index = 0;
-
-        Delivery(long orderId) {
-            this.orderId = orderId;
+    private void simulateDelivery(long id) {
+        var timer = new Timeline();
+        int seconds = 0;
+        for (var status : List.of(OrderStatus.COOKING, OrderStatus.WAITING_DELIVERY,
+                OrderStatus.DELIVERING, OrderStatus.DELIVERED)) {
+            seconds += 3;
+            timer.getKeyFrames().add(new KeyFrame(Duration.seconds(seconds),
+                    event -> changeStatus(orders.get(id), status)));
         }
-
-        void start() {
-            Timeline timer = new Timeline(new KeyFrame(Duration.seconds(3), this::next));
-            timer.setCycleCount(steps.length);
-            timer.play();
-        }
-
-        void next(ActionEvent event) {
-            changeStatus(orders.get(orderId), steps[index]);
-            index++;
-        }
+        timer.play();
     }
 }

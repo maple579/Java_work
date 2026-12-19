@@ -23,7 +23,6 @@ import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -65,7 +64,9 @@ class MenuPane extends HBox {
     private VBox buildMenu() {
         shopBox.getStyleClass().add("shop-picker");
         shopBox.setPromptText("选择商家");
-        shopBox.setOnAction(this::changeShop);
+        shopBox.getSelectionModel().selectedIndexProperty().addListener((obs, old, index) -> {
+            if (index.intValue() >= 0) changeShop(index.intValue());
+        });
         search.setPromptText("搜索商品名称");
         search.textProperty().addListener(this::filterChanged);
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -121,20 +122,29 @@ class MenuPane extends HBox {
     private void showShops(List<Shop> result) {
         setDisable(false);
         shops = result;
+        shopBox.getSelectionModel().clearSelection();
+        shopBox.getItems().clear();
+        int selected = 0;
         for (Shop item : shops) {
+            if (shop != null && shop.id() == item.id()) selected = shopBox.getItems().size();
             shopBox.getItems().add(item.name());
-            carts.put(item.id(), new ShoppingCart());
         }
         if (shops.isEmpty()) {
-            menuRows.getChildren().setAll(new Label("暂无营业商家"));
+            shop = null;
+            products = List.of();
+            cartRows.getChildren().clear();
+            total.setText("¥0.00");
+            pay.setDisable(true);
+            clear.setDisable(true);
+            menuRows.getChildren().setAll(new Label("暂无营业商家，商家开店后请点击刷新"));
         } else {
-            shopBox.getSelectionModel().selectFirst();
+            shopBox.getSelectionModel().select(selected);
         }
     }
 
-    private void changeShop(ActionEvent event) {
-        shop = shops.get(shopBox.getSelectionModel().getSelectedIndex());
-        cart = carts.get(shop.id());
+    private void changeShop(int index) {
+        shop = shops.get(index);
+        cart = carts.computeIfAbsent(shop.id(), id -> new ShoppingCart());
         products = List.of();
         search.clear();
         menuRows.getChildren().clear();
@@ -148,11 +158,7 @@ class MenuPane extends HBox {
 
     private void refreshMenu(ActionEvent event) {
         error.setText("");
-        if (shop == null) {
-            loadShops();
-        } else {
-            reloadProducts();
-        }
+        loadShops();
     }
 
     void reloadProducts() {
@@ -179,25 +185,17 @@ class MenuPane extends HBox {
         renderMenu();
     }
 
-    private static class ByPrice implements Comparator<Product> {
-        @Override
-        public int compare(Product a, Product b) {
-            return a.price().compareTo(b.price());
-        }
-    }
-
     static List<Product> filter(List<Product> products, String name, int sortIndex) {
         List<Product> result = new ArrayList<>();
+        String keyword = name.trim();
         for (Product product : products) {
-            if (product.onSale() && product.name().contains(name.trim())) {
+            if (product.onSale() && product.name().contains(keyword)) {
                 result.add(product);
             }
         }
         if (sortIndex != 0) {
-            result.sort(new ByPrice());
-            if (sortIndex == 2) {
-                Collections.reverse(result);
-            }
+            var byPrice = Comparator.comparing(Product::price);
+            result.sort(sortIndex == 2 ? byPrice.reversed() : byPrice);
         }
         return result;
     }
@@ -312,6 +310,12 @@ class MenuPane extends HBox {
         render();
         reloadProducts();
         home.paid(order);
+    }
+
+    void clearBalanceError() {
+        if ("余额不足".equals(error.getText())) {
+            error.setText("");
+        }
     }
 
     private void paymentFailed(String message) {

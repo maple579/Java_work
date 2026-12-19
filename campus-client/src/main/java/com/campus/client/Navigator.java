@@ -1,7 +1,6 @@
 package com.campus.client;
 
 import com.campus.client.net.Net;
-import com.campus.client.ui.admin.AdminHome;
 import com.campus.client.ui.login.LoginView;
 import com.campus.client.ui.merchant.MerchantHome;
 import com.campus.client.ui.rider.RiderHome;
@@ -41,7 +40,6 @@ public final class Navigator {
             case STUDENT -> show(StudentHome.create(), "校园外卖 · 学生端" + suffix);
             case MERCHANT -> show(MerchantHome.create(), "校园外卖 · 商家端" + suffix);
             case RIDER -> show(RiderHome.create(), "校园外卖 · 骑手端" + suffix);
-            case ADMIN -> show(AdminHome.create(), "校园外卖 · 管理员" + suffix);
         }
     }
 

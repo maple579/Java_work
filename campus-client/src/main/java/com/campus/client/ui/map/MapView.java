@@ -3,9 +3,13 @@ package com.campus.client.ui.map;
 import com.campus.common.dto.MapData;
 import com.campus.common.model.MapEdge;
 import com.campus.common.model.MapNode;
+import com.campus.common.model.Order;
+import com.campus.common.path.PathFinders;
 import com.campus.common.path.PathResult;
 import javafx.geometry.Pos;
+import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
+import javafx.stage.Stage;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
@@ -40,6 +44,19 @@ public class MapView extends StackPane {
         setAlignment(info, Pos.TOP_CENTER);
         getChildren().addAll(canvas, info);
         clearPath();
+    }
+
+    /** 学生和骑手用同一窗口查看订单路线。 */
+    public static void showRoute(Scene owner, MapData map, Order order) {
+        var view = new MapView(map);
+        view.showPath(PathFinders.create(map).shortestPath(order.pickupNodeId(), order.destNodeId()));
+        var window = new Stage();
+        window.initOwner(owner.getWindow());
+        window.setTitle(order.shopName() + " → " + order.destNodeName());
+        var scene = new Scene(view, 820, 660);
+        scene.getStylesheets().addAll(owner.getStylesheets());
+        window.setScene(scene);
+        window.show();
     }
 
     public void showPath(PathResult result) {

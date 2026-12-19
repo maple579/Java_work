@@ -13,14 +13,15 @@ import com.campus.server.db.Db;
 import com.campus.server.log.OpLog;
 
 /**
- * 账号（负责人 B，任务 B03）：登录、退出、查询自己的信息。
+ * 账号（负责人 B，任务 B03）：注册、登录、退出、查询自己的信息。
  * 是否登录、角色是否允许，已由分发器按 MessageType 统一检查，这里不用再管。
  */
 public class AuthModule implements HandlerModule {
 
     @Override
     public void register(HandlerRegistry registry) {
-        // 把“消息类型”和“处理函数”对应起来，类似 Python 里的 dict: {"LOGIN": login, ...}
+        registry.register(MessageType.REGISTER, Registration::create);
+        registry.register(MessageType.PICKUP_POINTS, Registration::pickupPoints);
         registry.register(MessageType.LOGIN, this::login);
         registry.register(MessageType.LOGOUT, this::logout);
         registry.register(MessageType.MY_PROFILE, this::myProfile);
@@ -33,18 +34,23 @@ public class AuthModule implements HandlerModule {
             throw new BizException(ResultCode.BAD_REQUEST, "请输入账号和密码");
         }
 
-        // conn -> ... 是 lambda，相当于 Python 的 lambda conn: ...
         UserDao.UserRow row = Db.withConnection(conn -> UserDao.findByUsername(conn, username));
         if (row == null) {
             throw fail(username, ResultCode.NOT_FOUND, "账号不存在");
         }
-        if (!PasswordUtil.sha256(password).equals(row.passwordHash())) {
+        if (row.user().getId() <= 5 && UserDao.RETIRED_HASH.equals(row.passwordHash())) {
+            throw fail(username, ResultCode.FORBIDDEN, "旧版演示账号已停用，请使用新账号注册");
+        }
+        if (!PasswordUtil.matches(password, row.passwordHash())) {
             throw fail(username, ResultCode.FORBIDDEN, "密码错误");
         }
         if (!row.enabled()) {
             throw fail(username, ResultCode.FORBIDDEN, "账号已被禁用");
         }
 
+        if (!row.passwordHash().startsWith("p1$")) {
+            UserDao.upgradePassword(row.user().getId(), row.passwordHash(), PasswordUtil.hash(password));
+        }
         UserInfo info = row.user().toInfo();
         session.login(info);  // 记住这个连接是谁
         OpLog.record(username, "LOGIN", "登录成功");
@@ -59,6 +65,10 @@ public class AuthModule implements HandlerModule {
 
     private UserInfo myProfile(Session session, Empty req) throws Exception {
         UserDao.UserRow row = Db.withConnection(conn -> UserDao.findById(conn, session.userId()));
+        if (row == null || !row.enabled()) {
+            session.logout();
+            throw new BizException(ResultCode.FORBIDDEN, "账号不存在或已被禁用");
+        }
         return row.user().toInfo();
     }
 

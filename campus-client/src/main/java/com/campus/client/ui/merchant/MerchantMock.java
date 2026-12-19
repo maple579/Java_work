@@ -28,8 +28,8 @@ public final class MerchantMock {
     public static void install(MockTransport mock) {
         PRODUCTS.clear();
         ORDERS.clear();
-        PRODUCTS.put(1L, new Product(1, 1, "宫保鸡丁饭", new BigDecimal("15.00"), 20, true, null));
-        PRODUCTS.put(2L, new Product(2, 1, "红烧牛肉面", new BigDecimal("18.00"), 10, false, null));
+        PRODUCTS.put(1L, new Product(1, 1, "宫保鸡丁饭", new BigDecimal("15.00"), 20, true));
+        PRODUCTS.put(2L, new Product(2, 1, "红烧牛肉面", new BigDecimal("18.00"), 10, false));
         sample(101, OrderStatus.WAITING_ACCEPT, null);
         sample(102, OrderStatus.WAITING_DELIVERY, null);
         sample(103, OrderStatus.DELIVERING, 3L);
@@ -52,14 +52,14 @@ public final class MerchantMock {
 
     private static Product save(SaveProductReq req) {
         if (req.name() == null || req.name().isBlank() || req.price() == null
-                || req.price().signum() < 0 || req.stock() < 0) {
+                || req.price().signum() < 0 || req.price().stripTrailingZeros().scale() > 2 || req.stock() < 0) {
             throw new MockTransport.Fail(ResultCode.BAD_REQUEST, "请检查商品信息");
         }
         if (req.id() != null && !PRODUCTS.containsKey(req.id())) {
             throw new MockTransport.Fail(ResultCode.FORBIDDEN, "商品不属于本店");
         }
         long id = req.id() == null ? PRODUCTS.size() + 1L : req.id();
-        Product product = new Product(id, 1, req.name(), req.price(), req.stock(), req.onSale(), req.imageFile());
+        Product product = new Product(id, 1, req.name(), req.price(), req.stock(), req.onSale());
         PRODUCTS.put(id, product);
         return product;
     }

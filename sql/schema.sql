@@ -6,13 +6,13 @@ DROP DATABASE IF EXISTS campus_delivery;
 CREATE DATABASE campus_delivery DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE campus_delivery;
 
--- DB01 用户：四种角色共用一张表
+-- DB01 用户：三种角色共用一张表
 CREATE TABLE users (
     id            BIGINT PRIMARY KEY AUTO_INCREMENT,
     username      VARCHAR(32)   NOT NULL UNIQUE,
-    password_hash CHAR(64)      NOT NULL COMMENT 'SHA-256 十六进制小写',
+    password_hash CHAR(64)      NOT NULL COMMENT '带版本和随机盐的密码摘要',
     display_name  VARCHAR(32)   NOT NULL,
-    role          VARCHAR(16)   NOT NULL COMMENT 'STUDENT / MERCHANT / RIDER / ADMIN',
+    role          VARCHAR(16)   NOT NULL COMMENT 'STUDENT / MERCHANT / RIDER',
     balance       DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '虚拟余额',
     enabled       TINYINT(1)    NOT NULL DEFAULT 1,
     CONSTRAINT chk_users_balance CHECK (balance >= 0)
@@ -56,7 +56,6 @@ CREATE TABLE products (
     price      DECIMAL(10,2) NOT NULL,
     stock      INT           NOT NULL,
     on_sale    TINYINT(1)    NOT NULL DEFAULT 1,
-    image_file VARCHAR(128)  NULL COMMENT 'images 目录下的文件名',
     CONSTRAINT fk_products_shop FOREIGN KEY (shop_id) REFERENCES shops (id),
     CONSTRAINT chk_products_price CHECK (price >= 0),
     CONSTRAINT chk_products_stock CHECK (stock >= 0)

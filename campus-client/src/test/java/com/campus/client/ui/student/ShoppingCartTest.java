@@ -11,9 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShoppingCartTest {
-    private final Product rice = new Product(1, 1, "鸡丁饭", new BigDecimal("15.50"), 2, true, null);
-    private final Product soup = new Product(2, 1, "酸梅汤", new BigDecimal("4.20"), 1, true, null);
-    private final Product offSale = new Product(3, 1, "炒饭", new BigDecimal("8.00"), 5, false, null);
+    private final Product rice = new Product(1, 1, "鸡丁饭", new BigDecimal("15.50"), 2, true);
+    private final Product soup = new Product(2, 1, "酸梅汤", new BigDecimal("4.20"), 1, true);
+    private final Product offSale = new Product(3, 1, "炒饭", new BigDecimal("8.00"), 5, false);
     private final List<Product> menu = List.of(rice, soup, offSale);
 
     @Test
@@ -50,7 +50,7 @@ class ShoppingCartTest {
         cart.add(rice);
         cart.add(rice);
         cart.add(soup);
-        Product lastRice = new Product(1, 1, "鸡丁饭", new BigDecimal("13.00"), 1, true, null);
+        Product lastRice = new Product(1, 1, "鸡丁饭", new BigDecimal("13.00"), 1, true);
         cart.setMenu(List.of(lastRice));
         assertEquals(List.of(new CartLine(1, 1)), cart.lines());
         assertEquals(new BigDecimal("13.00"), cart.total());

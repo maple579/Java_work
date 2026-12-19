@@ -1,6 +1,5 @@
 package com.campus.server;
 
-import com.campus.server.admin.AdminModule;
 import com.campus.server.auth.AuthModule;
 import com.campus.server.core.HandlerModule;
 import com.campus.server.core.HandlerRegistry;
@@ -24,7 +23,6 @@ public final class ServerMain {
         HandlerRegistry registry = new HandlerRegistry();
         List<HandlerModule> modules = List.of(
                 new AuthModule(),      // B
-                new AdminModule(),     // B
                 new MapModule(),       // A
                 new StudentModule(),   // C
                 new MerchantModule(),  // D

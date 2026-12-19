@@ -18,10 +18,10 @@ public class MapModule implements HandlerModule {
     @Override
     public void register(HandlerRegistry registry) {
         registry.register(MessageType.GET_MAP, (Session session, Empty req) ->
-                Db.withConnection(this::loadMap));
+                Db.withConnection(MapModule::loadMap));
     }
 
-    private MapData loadMap(Connection conn) throws SQLException {
+    public static MapData loadMap(Connection conn) throws SQLException {
         var nodes = new ArrayList<MapNode>();
         var edges = new ArrayList<MapEdge>();
         try (var ps = conn.prepareStatement("SELECT id, name, x, y FROM map_nodes ORDER BY id");

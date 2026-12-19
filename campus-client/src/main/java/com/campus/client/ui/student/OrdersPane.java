@@ -7,20 +7,15 @@ import com.campus.common.dto.MapData;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderItem;
 import com.campus.common.model.OrderStatus;
-import com.campus.common.path.PathFinders;
-import com.campus.common.path.PathResult;
 import com.campus.common.protocol.MessageType;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.stage.Stage;
 
 import java.util.List;
 
@@ -45,7 +40,7 @@ class OrdersPane extends HBox {
         left.setPrefWidth(330);
         left.setMinWidth(280);
         route.setDisable(true);
-        route.setOnAction(this::showRoute);
+        route.setOnAction(e -> MapView.showRoute(getScene(), map, selected));
         confirm.getStyleClass().add("primary-button");
         confirm.setOnAction(this::confirmReceipt);
         VBox right = new VBox(scroll(detail));
@@ -118,28 +113,11 @@ class OrdersPane extends HBox {
 
     private void confirmReceipt(ActionEvent event) {
         confirm.setDisable(true);
-        Net.call(MessageType.CONFIRM_RECEIPT, new IdReq(selected.id()), this::confirmed, this::confirmFailed);
-    }
-
-    private void confirmed(Order order) {
-        refresh();
+        Net.call(MessageType.CONFIRM_RECEIPT, new IdReq(selected.id()), ignored -> refresh(), this::confirmFailed);
     }
 
     private void confirmFailed(String message) {
         error.setText(message);
         confirm.setDisable(selected.status() != OrderStatus.DELIVERED);
-    }
-
-    private void showRoute(ActionEvent event) {
-        PathResult path = PathFinders.create(map).shortestPath(selected.pickupNodeId(), selected.destNodeId());
-        MapView view = new MapView(map);
-        view.showPath(path);
-        Stage window = new Stage();
-        window.initOwner(getScene().getWindow());
-        window.setTitle(selected.shopName() + " 至 " + selected.destNodeName());
-        Scene scene = new Scene(new ScrollPane(view), 820, 660);
-        scene.getStylesheets().addAll(getScene().getStylesheets());
-        window.setScene(scene);
-        window.show();
     }
 }
