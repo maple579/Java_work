@@ -137,7 +137,10 @@ class OrdersPane extends HBox {
         Stage window = new Stage();
         window.initOwner(getScene().getWindow());
         window.setTitle(selected.shopName() + " 至 " + selected.destNodeName());
-        Scene scene = new Scene(new ScrollPane(view), 820, 660);
+        ScrollPane scroll = new ScrollPane(view);
+        scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true);
+        Scene scene = new Scene(scroll, 820, 660);
         scene.getStylesheets().addAll(getScene().getStylesheets());
         window.setScene(scene);
         window.show();

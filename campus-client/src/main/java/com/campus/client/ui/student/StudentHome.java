@@ -65,7 +65,7 @@ public final class StudentHome extends BorderPane {
     }
 
     private void setMap(MapData map) {
-        menu.setDestinations(map.nodes());
+        menu.setDestinations(map);
         orders.setMap(map);
     }
 

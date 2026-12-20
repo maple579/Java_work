@@ -1,13 +1,16 @@
 package com.campus.client.ui.student;
 
 import com.campus.client.net.Net;
-import com.campus.common.dto.CartLine;
 import com.campus.common.dto.IdReq;
+import com.campus.common.dto.MapData;
 import com.campus.common.dto.PlaceOrderReq;
 import com.campus.common.model.MapNode;
 import com.campus.common.model.Order;
+import com.campus.common.model.OrderItem;
 import com.campus.common.model.Product;
 import com.campus.common.model.Shop;
+import com.campus.common.path.PathFinder;
+import com.campus.common.path.PathFinders;
 import com.campus.common.protocol.MessageType;
 import javafx.beans.Observable;
 import javafx.event.ActionEvent;
@@ -21,7 +24,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -49,6 +51,7 @@ class MenuPane extends HBox {
 
     private List<Shop> shops;
     private List<MapNode> nodes;
+    private PathFinder routes;
     private List<Product> products = List.of();
     private final Map<Long, ShoppingCart> carts = new HashMap<>();
     private ShoppingCart cart;
@@ -106,9 +109,10 @@ class MenuPane extends HBox {
         return panel;
     }
 
-    void setDestinations(List<MapNode> places) {
-        nodes = places;
-        for (MapNode node : places) {
+    void setDestinations(MapData map) {
+        nodes = map.nodes();
+        routes = PathFinders.create(map);
+        for (MapNode node : nodes) {
             destination.getItems().add(node.name());
         }
     }
@@ -286,16 +290,19 @@ class MenuPane extends HBox {
             error.setText("请先选择收货地点");
             return;
         }
-        // 选餐期间商家可能改价或下架。金额或数量变了就先让学生重新核对。
+        if (!routes.shortestPath(shop.pickupNodeId(), nodes.get(index).id()).reachable()) {
+            error.setText("从该店铺无法到达收货地点，请选择其他地点");
+            return;
+        }
+        // 选餐期间商家可能改价或下架。商品有变化就先让学生重新核对。
         setDisable(true);
         Net.call(MessageType.LIST_PRODUCTS, new IdReq(shop.id()), this::checkCart, this::loadFailed);
     }
 
     private void checkCart(List<Product> latest) {
-        BigDecimal oldTotal = cart.total();
-        List<CartLine> oldLines = cart.lines();
+        List<OrderItem> previous = cart.items();
         showProducts(latest);
-        if (!oldLines.equals(cart.lines()) || oldTotal.compareTo(cart.total()) != 0) {
+        if (!previous.equals(cart.items())) {
             error.setText("商品已变动，请核对购物车后再支付");
             return;
         }

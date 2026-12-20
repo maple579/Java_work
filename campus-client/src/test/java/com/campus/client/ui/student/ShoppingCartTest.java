@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShoppingCartTest {
@@ -41,6 +42,21 @@ class ShoppingCartTest {
         assertEquals(new BigDecimal("15.50"), cart.total());
         cart.clear();
         assertTrue(cart.lines().isEmpty());
+    }
+
+    @Test
+    void offsettingPriceChangesStillRequireReview() {
+        ShoppingCart cart = new ShoppingCart();
+        cart.setMenu(menu);
+        cart.add(rice);
+        cart.add(soup);
+        var before = cart.items();
+        BigDecimal total = cart.total();
+        cart.setMenu(List.of(
+                new Product(1, 1, "鸡丁饭", new BigDecimal("16.50"), 2, true, null),
+                new Product(2, 1, "酸梅汤", new BigDecimal("3.20"), 1, true, null)));
+        assertEquals(total, cart.total());
+        assertNotEquals(before, cart.items());
     }
 
     @Test
