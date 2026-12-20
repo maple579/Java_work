@@ -1,6 +1,7 @@
 package com.campus.client.ui.student;
 
 import com.campus.common.dto.CartLine;
+import com.campus.common.model.OrderItem;
 import com.campus.common.model.Product;
 
 import java.math.BigDecimal;
@@ -58,12 +59,21 @@ class ShoppingCart {
         return sum;
     }
 
-    List<CartLine> lines() {
-        List<CartLine> result = new ArrayList<>();
+    // 按行核对名称、单价和数量。两件商品一涨一跌时，总价可能没变。
+    List<OrderItem> items() {
+        List<OrderItem> result = new ArrayList<>();
         for (Product product : menu) {
             if (quantity(product) > 0) {
-                result.add(new CartLine(product.id(), quantity(product)));
+                result.add(new OrderItem(product.id(), product.name(), product.price(), quantity(product)));
             }
+        }
+        return result;
+    }
+
+    List<CartLine> lines() {
+        List<CartLine> result = new ArrayList<>();
+        for (OrderItem item : items()) {
+            result.add(new CartLine(item.productId(), item.quantity()));
         }
         return result;
     }

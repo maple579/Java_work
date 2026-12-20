@@ -4,6 +4,8 @@ import com.campus.common.dto.CartLine;
 import com.campus.common.dto.PlaceOrderReq;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderItem;
+import com.campus.common.model.Product;
+import com.campus.common.path.PathFinder;
 import com.campus.common.protocol.ResultCode;
 import com.campus.server.core.BizException;
 import com.campus.server.db.Db;
@@ -17,6 +19,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -24,10 +27,14 @@ import java.util.UUID;
 class Payment implements Db.SqlWork<Order> {
     private final long studentId;
     private final PlaceOrderReq request;
+    private final PathFinder routes;
+    private final Map<Long, Product> checkedMenu;
 
-    Payment(long studentId, PlaceOrderReq request) {
+    Payment(long studentId, PlaceOrderReq request, PathFinder routes, Map<Long, Product> checkedMenu) {
         this.studentId = studentId;
         this.request = request;
+        this.routes = routes;
+        this.checkedMenu = checkedMenu;
     }
 
     @Override
@@ -68,11 +75,14 @@ class Payment implements Db.SqlWork<Order> {
     }
 
     private void checkDestination(Connection conn) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("SELECT id FROM map_nodes WHERE id = ?")) {
-            ps.setInt(1, request.destNodeId());
+        try (PreparedStatement ps = conn.prepareStatement("SELECT pickup_node_id FROM shops WHERE id = ?")) {
+            ps.setLong(1, request.shopId());
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    throw new BizException(ResultCode.BAD_REQUEST, "请选择有效的收货地点");
+                    throw new BizException(ResultCode.BAD_REQUEST, "店铺不存在");
+                }
+                if (!routes.shortestPath(rs.getInt("pickup_node_id"), request.destNodeId()).reachable()) {
+                    throw new BizException(ResultCode.BAD_REQUEST, "从该店铺无法到达收货地点，请选择其他地点");
                 }
             }
         }
@@ -93,10 +103,18 @@ class Payment implements Db.SqlWork<Order> {
                     throw new BizException(ResultCode.BAD_REQUEST, "商品已下架或不属于这家店");
                 }
                 String name = rs.getString("name");
+                BigDecimal price = rs.getBigDecimal("price");
+                // 锁住商品后再核价，避免客户端刷新菜单到正式支付之间发生改价。
+                if (checkedMenu != null) {
+                    Product shown = checkedMenu.get(productId);
+                    if (shown == null || !shown.name().equals(name) || shown.price().compareTo(price) != 0) {
+                        throw new BizException(ResultCode.INVALID_STATE, "商品已变动，请核对购物车后再支付");
+                    }
+                }
                 if (rs.getInt("stock") < quantity) {
                     throw new BizException(ResultCode.OUT_OF_STOCK, name + "库存不足");
                 }
-                item = new OrderItem(productId, name, rs.getBigDecimal("price"), quantity);
+                item = new OrderItem(productId, name, price, quantity);
             }
         }
         try (PreparedStatement ps = conn.prepareStatement("UPDATE products SET stock = stock - ? WHERE id = ?")) {

@@ -4,6 +4,8 @@ import com.campus.common.dto.CartLine;
 import com.campus.common.dto.Empty;
 import com.campus.common.dto.IdReq;
 import com.campus.common.dto.PlaceOrderReq;
+import com.campus.common.dto.SaveProductReq;
+import com.campus.common.dto.UserInfo;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderItem;
 import com.campus.common.model.OrderStatus;
@@ -14,6 +16,7 @@ import com.campus.common.protocol.Json;
 import com.campus.common.protocol.Message;
 import com.campus.common.protocol.MessageType;
 import com.campus.common.protocol.ResultCode;
+import com.campus.server.ServerMain;
 import com.campus.server.core.HandlerRegistry;
 import com.campus.server.core.Session;
 import com.campus.server.db.Db;
@@ -44,15 +47,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @EnabledIfEnvironmentVariable(named = "CAMPUS_DB_URL", matches = "jdbc:mysql://[^/]+/campus_delivery_test(\\?.*)?")
 class StudentModuleTest {
-    private final HandlerRegistry registry = new HandlerRegistry();
+    private final HandlerRegistry registry = ServerMain.buildRegistry();
     private final Session alice = Session.loggedIn(901, "test_c1", Role.STUDENT);
     private final Session bob = Session.loggedIn(902, "test_c2", Role.STUDENT);
+    private final Session merchant = Session.loggedIn(903, "test_c3", Role.MERCHANT);
     private Connection conn;
     private boolean dataReady;
 
     @BeforeEach
     void prepare() throws SQLException {
-        new StudentModule().register(registry);
         conn = Db.open();
         assertEquals("campus_delivery_test", conn.getCatalog());
         conn.setAutoCommit(false);
@@ -122,6 +125,68 @@ class StudentModuleTest {
         update("UPDATE products SET price = 20, name = '套餐' WHERE id = 901");
         assertEquals(List.of(order), history(alice));
         assertTrue(history(bob).isEmpty());
+    }
+
+    @Test
+    void unreachableDestinationCannotBePaidEvenWithoutClientChecks() throws SQLException {
+        PlaceOrderReq request = new PlaceOrderReq(901, 12, List.of(new CartLine(901, 1)));
+        Message reply = call(alice, MessageType.PLACE_ORDER, request);
+        assertEquals(ResultCode.BAD_REQUEST, reply.code());
+        assertTrue(reply.message().contains("无法到达"));
+        checkUnchanged();
+    }
+
+    @Test
+    void routeStartsAtActualShopAndAllowsSamePoint() throws SQLException {
+        update("UPDATE shops SET pickup_node_id = 12 WHERE id = 901");
+        assertEquals(ResultCode.BAD_REQUEST, buy(alice, new CartLine(901, 1)).code());
+        checkUnchanged();
+        PlaceOrderReq samePoint = new PlaceOrderReq(901, 12, List.of(new CartLine(901, 1)));
+        assertEquals(ResultCode.OK, call(alice, MessageType.PLACE_ORDER, samePoint).code());
+    }
+
+    @Test
+    void priceChangeAfterMenuCheckRequiresAnotherReview() throws SQLException {
+        assertEquals(ResultCode.OK, call(alice, MessageType.LIST_PRODUCTS, new IdReq(901)).code());
+        SaveProductReq change = new SaveProductReq(902L, "酸梅汤", new BigDecimal("6.00"), 1, true, null);
+        assertEquals(ResultCode.OK, call(merchant, MessageType.SAVE_PRODUCT, change).code());
+        // 同一账号的另一台设备读到新价格，不能覆盖原连接核对过的价格。
+        Session another = Session.loggedIn(901, "test_c1", Role.STUDENT);
+        assertEquals(ResultCode.OK, call(another, MessageType.LIST_PRODUCTS, new IdReq(901)).code());
+        Message reply = buy(alice, new CartLine(901, 1), new CartLine(902, 1));
+        assertEquals(ResultCode.INVALID_STATE, reply.code());
+        assertTrue(reply.message().contains("核对"));
+        checkUnchanged();
+
+        assertEquals(ResultCode.OK, call(alice, MessageType.LIST_PRODUCTS, new IdReq(901)).code());
+        assertEquals(ResultCode.OK, buy(alice, new CartLine(901, 1), new CartLine(902, 1)).code());
+        assertEquals("78.50", value("SELECT balance FROM users WHERE id = 901"));
+        assertEquals(1, history(alice).size());
+    }
+
+    @Test
+    void newSessionSeesRefundAndRestoredMenu() throws SQLException {
+        Message reply = buy(alice, new CartLine(901, 1), new CartLine(902, 1));
+        assertEquals(ResultCode.OK, reply.code());
+        Order order = Json.fromTree(reply.data(), Order.class);
+        IdReq id = new IdReq(order.id());
+        assertEquals("80.50", value("SELECT balance FROM users WHERE id = 901"));
+        assertEquals(ResultCode.OK, call(alice, MessageType.LOGOUT, Empty.INSTANCE).code());
+        assertEquals(ResultCode.OK, call(merchant, MessageType.REJECT_ORDER, id).code());
+        assertEquals(ResultCode.INVALID_STATE, call(merchant, MessageType.REJECT_ORDER, id).code());
+
+        Session reconnected = Session.loggedIn(901, "test_c1", Role.STUDENT);
+        Message profile = call(reconnected, MessageType.MY_PROFILE, Empty.INSTANCE);
+        UserInfo user = Json.fromTree(profile.data(), UserInfo.class);
+        assertEquals(new BigDecimal("100.00"), user.balance());
+        Order refunded = history(reconnected).getFirst();
+        assertEquals(order.orderNo(), refunded.orderNo());
+        assertEquals(OrderStatus.REFUNDED, refunded.status());
+        assertEquals(ResultCode.INVALID_STATE, call(reconnected, MessageType.CONFIRM_RECEIPT, id).code());
+        Message menu = call(reconnected, MessageType.LIST_PRODUCTS, new IdReq(901));
+        List<Product> products = Json.fromTree(menu.data(), MessageType.LIST_PRODUCTS.responseType());
+        assertEquals(10, products.getFirst().stock());
+        assertEquals(1, products.getLast().stock());
     }
 
     @Test
