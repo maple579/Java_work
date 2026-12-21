@@ -8,34 +8,27 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.Socket;
-import java.util.function.Consumer;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /** 后台线程读消息，Net 负责把响应和推送转交 JavaFX 线程。 */
-public class SocketTransport implements Transport {
-    private final String host;
-    private final int port;
+final class SocketTransport {
     private Socket socket;
 
-    public SocketTransport(String host, int port) {
-        this.host = host;
-        this.port = port;
-    }
-
-    @Override
-    public void start(Consumer<Message> receiver) throws IOException {
+    void connect(String host, int port) throws IOException {
         socket = new Socket(host, port);
-        Thread.ofPlatform().daemon().name("campus-receiver").start(() -> receive(receiver));
+        Thread thread = new Thread(this::receive, "campus-receiver");
+        thread.setDaemon(true);
+        thread.start();
     }
 
-    private void receive(Consumer<Message> receiver) {
+    private void receive() {
         String reason = "服务端已关闭";
         try {
-            var in = new BufferedReader(new InputStreamReader(socket.getInputStream(), UTF_8));
+            BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), UTF_8));
             String line;
             while ((line = in.readLine()) != null) {
-                receiver.accept(Json.parseLine(line));
+                Net.receive(Json.parseLine(line));
             }
         } catch (IOException | JsonParseException e) {
             reason = e.getMessage();
@@ -47,16 +40,14 @@ public class SocketTransport implements Transport {
         }
     }
 
-    @Override
-    public synchronized void send(Message message) throws IOException {
+    synchronized void send(Message message) throws IOException {
         if (socket == null || socket.isClosed()) {
             throw new IOException("未连接服务端");
         }
         socket.getOutputStream().write((Json.toLine(message) + "\n").getBytes(UTF_8));
     }
 
-    @Override
-    public void close() {
+    void close() {
         if (socket == null) {
             return;
         }

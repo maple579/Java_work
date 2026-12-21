@@ -1,11 +1,10 @@
 package com.campus.common.path;
 
 import com.campus.common.dto.MapData;
-import com.campus.common.model.MapEdge;
-import com.campus.common.model.MapNode;
+import com.campus.common.dto.MapData.MapEdge;
+import com.campus.common.dto.MapData.MapNode;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -13,12 +12,12 @@ import java.util.Map;
 import java.util.PriorityQueue;
 
 /** 道路长度以米为单位，地图坐标只用于绘图。 */
-class DijkstraPathFinder implements PathFinder {
+public class DijkstraPathFinder implements PathFinder {
     private record Step(int id, int distance) { }
 
     private final Map<Integer, List<Step>> graph = new HashMap<>();
 
-    DijkstraPathFinder(MapData map) {
+    public DijkstraPathFinder(MapData map) {
         for (MapNode node : map.nodes()) {
             graph.put(node.id(), new ArrayList<>());
         }
@@ -37,7 +36,9 @@ class DijkstraPathFinder implements PathFinder {
 
         Map<Integer, Integer> dist = new HashMap<>();
         Map<Integer, Integer> parent = new HashMap<>();
-        var queue = new PriorityQueue<>(Comparator.comparingInt(Step::distance));
+        // dist 记录最短距离，parent 记录前驱。优先队列每次取距离最小的点。
+        PriorityQueue<Step> queue = new PriorityQueue<>(
+                (a, b) -> Integer.compare(a.distance(), b.distance()));
         dist.put(from, 0);
         queue.add(new Step(from, 0));
 
@@ -47,13 +48,8 @@ class DijkstraPathFinder implements PathFinder {
             if (current.distance() != dist.get(u)) {
                 continue; // 队列中保留的旧距离
             }
-            if (u == to) {
-                var path = new LinkedList<Integer>();
-                for (Integer v = to; v != null; v = parent.get(v)) {
-                    path.addFirst(v);
-                }
-                return new PathResult(true, path, current.distance());
-            }
+            if (u == to) break;
+
             for (Step edge : graph.get(u)) {
                 int v = edge.id();
                 int next = current.distance() + edge.distance();
@@ -64,6 +60,18 @@ class DijkstraPathFinder implements PathFinder {
                 }
             }
         }
-        return PathResult.unreachable();
+        if (!dist.containsKey(to)) {
+            return PathResult.unreachable();
+        }
+
+        // 从终点沿前驱回到起点，每次插在链表最前面。
+        LinkedList<Integer> path = new LinkedList<>();
+        int v = to;
+        while (v != from) {
+            path.addFirst(v);
+            v = parent.get(v);
+        }
+        path.addFirst(from);
+        return new PathResult(true, path, dist.get(to));
     }
 }

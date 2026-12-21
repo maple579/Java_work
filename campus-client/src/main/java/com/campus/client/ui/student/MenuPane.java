@@ -1,16 +1,14 @@
 package com.campus.client.ui.student;
 
 import com.campus.client.net.Net;
-import com.campus.common.dto.CartLine;
-import com.campus.common.dto.IdReq;
-import com.campus.common.dto.PlaceOrderReq;
-import com.campus.common.model.MapNode;
+import com.campus.common.dto.Requests.CartLine;
+import com.campus.common.dto.Requests.IdReq;
+import com.campus.common.dto.Requests.PlaceOrderReq;
+import com.campus.common.dto.MapData.MapNode;
 import com.campus.common.model.Order;
 import com.campus.common.model.Product;
 import com.campus.common.model.Shop;
 import com.campus.common.protocol.MessageType;
-import javafx.beans.Observable;
-import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -23,7 +21,6 @@ import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,14 +65,14 @@ class MenuPane extends HBox {
             if (index.intValue() >= 0) changeShop(index.intValue());
         });
         search.setPromptText("搜索商品名称");
-        search.textProperty().addListener(this::filterChanged);
+        search.textProperty().addListener(e -> renderMenu());
         HBox.setHgrow(search, Priority.ALWAYS);
         sort.getItems().addAll("默认排序", "价格从低到高", "价格从高到低");
         sort.getSelectionModel().selectFirst();
-        sort.valueProperty().addListener(this::filterChanged);
+        sort.valueProperty().addListener(e -> renderMenu());
         Button refresh = new Button("刷新");
         refresh.getStyleClass().add("text-button");
-        refresh.setOnAction(this::refreshMenu);
+        refresh.setOnAction(e -> loadShops());
         HBox title = new HBox(shopBox, spacer(), refresh);
         title.getStyleClass().add("student-row");
         VBox panel = new VBox(12, title, new HBox(10, search, sort), scroll(menuRows));
@@ -86,7 +83,11 @@ class MenuPane extends HBox {
     private VBox buildCart() {
         clear.getStyleClass().add("text-button");
         clear.setDisable(true);
-        clear.setOnAction(this::clearCart);
+        clear.setOnAction(e -> {
+            cart.clear();
+            error.setText("");
+            render();
+        });
         HBox title = new HBox(label("购物车", "section-title"), spacer(), clear);
         title.getStyleClass().add("student-row");
         ScrollPane list = scroll(cartRows);
@@ -98,8 +99,9 @@ class MenuPane extends HBox {
         pay.getStyleClass().add("primary-button");
         pay.setMaxWidth(Double.MAX_VALUE);
         pay.setDisable(true);
-        pay.setOnAction(this::submit);
+        pay.setOnAction(e -> submit());
         error.setWrapText(true);
+        error.managedProperty().bind(error.textProperty().isNotEmpty());
         VBox panel = new VBox(12, title, list, new Label("收货地点"), destination, amounts, error, pay);
         panel.getStyleClass().addAll("card", "cart-panel");
         panel.setMinWidth(300);
@@ -109,12 +111,14 @@ class MenuPane extends HBox {
 
     void setDestinations(List<MapNode> places) {
         nodes = places;
+        destination.getItems().clear();
         for (MapNode node : places) {
             destination.getItems().add(node.name());
         }
     }
 
     void loadShops() {
+        error.setText("");
         setDisable(true);
         Net.call(MessageType.LIST_SHOPS, null, this::showShops, this::loadFailed);
     }
@@ -131,12 +135,8 @@ class MenuPane extends HBox {
         }
         if (shops.isEmpty()) {
             shop = null;
-            products = List.of();
-            cartRows.getChildren().clear();
-            total.setText("¥0.00");
-            pay.setDisable(true);
-            clear.setDisable(true);
-            menuRows.getChildren().setAll(new Label("暂无营业商家，商家开店后请点击刷新"));
+            resetMenu();
+            menuRows.getChildren().add(new Label("暂无营业商家"));
         } else {
             shopBox.getSelectionModel().select(selected);
         }
@@ -144,7 +144,16 @@ class MenuPane extends HBox {
 
     private void changeShop(int index) {
         shop = shops.get(index);
-        cart = carts.computeIfAbsent(shop.id(), id -> new ShoppingCart());
+        cart = carts.get(shop.id());
+        if (cart == null) {
+            cart = new ShoppingCart();
+            carts.put(shop.id(), cart);
+        }
+        resetMenu();
+        reloadProducts();
+    }
+
+    private void resetMenu() {
         products = List.of();
         search.clear();
         menuRows.getChildren().clear();
@@ -153,12 +162,6 @@ class MenuPane extends HBox {
         clear.setDisable(true);
         pay.setDisable(true);
         error.setText("");
-        reloadProducts();
-    }
-
-    private void refreshMenu(ActionEvent event) {
-        error.setText("");
-        loadShops();
     }
 
     void reloadProducts() {
@@ -181,10 +184,6 @@ class MenuPane extends HBox {
         render();
     }
 
-    private void filterChanged(Observable field) {
-        renderMenu();
-    }
-
     static List<Product> filter(List<Product> products, String name, int sortIndex) {
         List<Product> result = new ArrayList<>();
         String keyword = name.trim();
@@ -193,9 +192,10 @@ class MenuPane extends HBox {
                 result.add(product);
             }
         }
-        if (sortIndex != 0) {
-            var byPrice = Comparator.comparing(Product::price);
-            result.sort(sortIndex == 2 ? byPrice.reversed() : byPrice);
+        if (sortIndex == 1) {
+            result.sort((a, b) -> a.price().compareTo(b.price()));
+        } else if (sortIndex == 2) {
+            result.sort((a, b) -> b.price().compareTo(a.price()));
         }
         return result;
     }
@@ -228,8 +228,11 @@ class MenuPane extends HBox {
                 continue;
             }
             Button minus = new Button("−");
-            minus.setUserData(product);
-            minus.setOnAction(this::subtract);
+            minus.setOnAction(e -> {
+                cart.subtract(product);
+                error.setText("");
+                render();
+            });
             VBox info = new VBox(4, new Label(product.name()), label("¥" + product.price(), "muted-text"));
             HBox row = new HBox(8, info, spacer(), minus, new Label(String.valueOf(count)), addButton(product, "+"));
             row.getStyleClass().addAll("student-row", "cart-item-row");
@@ -239,7 +242,7 @@ class MenuPane extends HBox {
         if (empty) {
             Region basket = new Region();
             basket.getStyleClass().add("basket");
-            VBox hint = new VBox(12, basket, label("购物车还是空的", "muted-text"));
+            VBox hint = new VBox(12, basket, label("购物车为空", "muted-text"));
             hint.getStyleClass().add("empty-cart");
             VBox.setVgrow(hint, Priority.ALWAYS);
             cartRows.getChildren().add(hint);
@@ -249,36 +252,18 @@ class MenuPane extends HBox {
         pay.setDisable(empty);
     }
 
-    // 按钮记住它所在行的商品，所有加号共用同一个处理方法。
     private Button addButton(Product product, String text) {
         Button button = new Button(text);
-        button.setUserData(product);
-        button.setOnAction(this::add);
         button.setDisable(cart.quantity(product) >= product.stock());
+        button.setOnAction(e -> {
+            cart.add(product);
+            error.setText("");
+            render();
+        });
         return button;
     }
 
-    private void add(ActionEvent event) {
-        Button button = (Button) event.getSource();
-        cart.add((Product) button.getUserData());
-        error.setText("");
-        render();
-    }
-
-    private void subtract(ActionEvent event) {
-        Button button = (Button) event.getSource();
-        cart.subtract((Product) button.getUserData());
-        error.setText("");
-        render();
-    }
-
-    private void clearCart(ActionEvent event) {
-        cart.clear();
-        error.setText("");
-        render();
-    }
-
-    private void submit(ActionEvent event) {
+    private void submit() {
         int index = destination.getSelectionModel().getSelectedIndex();
         if (index < 0) {
             error.setText("请先选择收货地点");
@@ -293,12 +278,13 @@ class MenuPane extends HBox {
         BigDecimal oldTotal = cart.total();
         List<CartLine> oldLines = cart.lines();
         showProducts(latest);
-        if (!oldLines.equals(cart.lines()) || oldTotal.compareTo(cart.total()) != 0) {
+        List<CartLine> lines = cart.lines();
+        if (!oldLines.equals(lines) || oldTotal.compareTo(cart.total()) != 0) {
             error.setText("商品已变动，请核对购物车后再支付");
             return;
         }
         int index = destination.getSelectionModel().getSelectedIndex();
-        PlaceOrderReq request = new PlaceOrderReq(shop.id(), nodes.get(index).id(), cart.lines());
+        PlaceOrderReq request = new PlaceOrderReq(shop.id(), nodes.get(index).id(), lines);
         setDisable(true);
         Net.call(MessageType.PLACE_ORDER, request, this::paid, this::paymentFailed);
     }

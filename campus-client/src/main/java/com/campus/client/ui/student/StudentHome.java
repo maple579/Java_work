@@ -1,16 +1,14 @@
 package com.campus.client.ui.student;
 
 import com.campus.client.AppContext;
-import com.campus.client.ClientApp;
 import com.campus.client.Navigator;
 import com.campus.client.net.Net;
 import com.campus.common.dto.MapData;
-import com.campus.common.dto.RechargeReq;
+import com.campus.common.dto.Requests.RechargeReq;
 import com.campus.common.dto.UserInfo;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderStatus;
 import com.campus.common.protocol.MessageType;
-import javafx.application.Platform;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -34,20 +32,19 @@ public final class StudentHome extends BorderPane {
     private final OrdersPane orders = new OrdersPane();
 
     public static Parent create() {
-        StudentHome home = new StudentHome();
-        // Navigator 切换页面时会清除上个页面的监听，等切换完成再注册。
-        Platform.runLater(home::start);
-        return home;
+        return new StudentHome();
     }
 
     private StudentHome() {
-        getStyleClass().add("student-home");
         Region bowl = new Region();
         bowl.getStyleClass().add("bowl");
         Label title = label("校园点餐", "page-title");
         menuButton.setOnAction(e -> showMenu());
-        ordersButton.setOnAction(e -> showOrders());
-        Label account = label(student.displayName() + "  ·  " + student.username(), "muted-text");
+        ordersButton.setOnAction(e -> {
+            showOrders();
+            orders.refresh();
+        });
+        Label account = label("昵称: " + student.displayName() + "    账号: " + student.username(), "muted-text");
         account.setMinWidth(0);
         balance.setMinWidth(Region.USE_PREF_SIZE);
         balance.getStyleClass().add("balance");
@@ -61,9 +58,7 @@ public final class StudentHome extends BorderPane {
         header.getStyleClass().add("student-header");
         setTop(header);
         showMenu();
-    }
 
-    private void start() {
         Net.onPush(MessageType.ORDER_UPDATED, this::orderUpdated);
         Net.call(MessageType.GET_MAP, null, this::setMap);
         refreshBalance();
@@ -86,13 +81,12 @@ public final class StudentHome extends BorderPane {
         setCenter(orders);
         ordersButton.setDisable(true);
         menuButton.setDisable(false);
-        orders.refresh();
     }
 
     void paid(Order order) {
         refreshBalance();
-        orders.select(order);
         showOrders();
+        orders.showNewOrder(order);
     }
 
     private void orderUpdated(Order order) {
@@ -123,11 +117,7 @@ public final class StudentHome extends BorderPane {
     }
 
     private void refreshBalance() {
-        if (ClientApp.isMockMode()) {
-            balance.setText("余额  ¥" + StudentMock.balance());
-        } else {
-            Net.call(MessageType.MY_PROFILE, null, this::showBalance);
-        }
+        Net.call(MessageType.MY_PROFILE, null, this::showBalance);
     }
 
     private void showBalance(UserInfo user) {

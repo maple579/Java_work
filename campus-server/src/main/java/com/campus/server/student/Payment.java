@@ -1,10 +1,11 @@
 package com.campus.server.student;
 
-import com.campus.common.dto.CartLine;
-import com.campus.common.dto.PlaceOrderReq;
+import com.campus.common.dto.Requests.CartLine;
+import com.campus.common.dto.Requests.PlaceOrderReq;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderItem;
-import com.campus.common.path.PathFinders;
+import com.campus.common.path.PathFinder;
+import com.campus.common.path.DijkstraPathFinder;
 import com.campus.common.protocol.ResultCode;
 import com.campus.server.map.MapModule;
 import com.campus.server.core.BizException;
@@ -39,8 +40,8 @@ class Payment implements Db.SqlWork<Order> {
 
         List<OrderItem> items = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
-        for (var line : cart.entrySet()) {
-            OrderItem item = takeProduct(conn, line.getKey(), line.getValue());
+        for (long productId : cart.keySet()) {
+            OrderItem item = takeProduct(conn, productId, cart.get(productId));
             items.add(item);
             total = total.add(item.subtotal());
         }
@@ -61,23 +62,24 @@ class Payment implements Db.SqlWork<Order> {
             if (line == null || line.quantity() <= 0) {
                 throw new BizException(ResultCode.BAD_REQUEST, "商品数量必须为正数");
             }
-            if (cart.putIfAbsent(line.productId(), line.quantity()) != null) {
+            if (cart.containsKey(line.productId())) {
                 throw new BizException(ResultCode.BAD_REQUEST, "请合并同一种商品的数量");
             }
+            cart.put(line.productId(), line.quantity());
         }
         return cart;
     }
 
     private void checkDestination(Connection conn) throws SQLException {
         int pickup;
-        try (var ps = conn.prepareStatement(StudentModule.OPEN_SHOPS + " AND s.id = ?")) {
+        try (PreparedStatement ps = conn.prepareStatement(StudentModule.OPEN_SHOPS + " AND s.id = ?")) {
             ps.setLong(1, request.shopId());
-            try (var rs = ps.executeQuery()) {
+            try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) throw new BizException(ResultCode.BAD_REQUEST, "店铺不存在");
                 pickup = rs.getInt("pickup_node_id");
             }
         }
-        var finder = PathFinders.create(MapModule.loadMap(conn));
+        PathFinder finder = new DijkstraPathFinder(MapModule.loadMap(conn));
         if (!finder.shortestPath(pickup, request.destNodeId()).reachable()) {
             throw new BizException(ResultCode.BAD_REQUEST, "无法配送到该地点，请更换收货地点");
         }

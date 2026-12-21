@@ -13,10 +13,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 读取订单（含明细）的公共方法，所有人共用，保证返回的 Order 结构一致。
- * 写订单的 SQL 由各业务负责人自己写。
- */
+/** 学生、商家和骑手共用的订单及明细查询。 */
 public final class OrderReader {
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 

@@ -1,8 +1,8 @@
 package com.campus.server.merchant;
 
-import com.campus.common.dto.Empty;
-import com.campus.common.dto.IdReq;
-import com.campus.common.dto.SaveProductReq;
+import com.campus.common.dto.Requests.Empty;
+import com.campus.common.dto.Requests.IdReq;
+import com.campus.common.dto.Requests.SaveProductReq;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderItem;
 import com.campus.common.model.OrderStatus;
@@ -15,7 +15,6 @@ import com.campus.server.db.OrderReader;
 
 import java.math.BigDecimal;
 import java.sql.*;
-import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,9 +22,9 @@ import java.util.List;
 public class MerchantModule implements HandlerModule {
     @Override
     public void register(HandlerRegistry registry) {
-        registry.register(MessageType.MY_SHOP_PRODUCTS, (Session s, Empty req) -> products(s));
+        registry.register(MessageType.MY_SHOP_PRODUCTS, this::products);
         registry.register(MessageType.SAVE_PRODUCT, this::saveProduct);
-        registry.register(MessageType.SHOP_ORDERS, (Session s, Empty req) -> orders(s));
+        registry.register(MessageType.SHOP_ORDERS, this::orders);
         registry.register(MessageType.ACCEPT_ORDER, (Session s, IdReq req) ->
                 change(s, req.id(), OrderStatus.WAITING_ACCEPT, OrderStatus.COOKING));
         registry.register(MessageType.REJECT_ORDER, (Session s, IdReq req) ->
@@ -44,17 +43,19 @@ public class MerchantModule implements HandlerModule {
         throw new BizException(ResultCode.NOT_FOUND, "当前账号没有店铺");
     }
 
-    private List<Product> products(Session session) throws SQLException {
-        return Db.withConnection(conn -> {
-            List<Product> result = new ArrayList<>();
-            try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM products WHERE shop_id = ? ORDER BY id")) {
-                ps.setLong(1, shopId(conn, session));
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) result.add(readProduct(rs));
+    private List<Product> products(Session session, Empty req) throws SQLException {
+        List<Product> result = new ArrayList<>();
+        String sql = "SELECT * FROM products WHERE shop_id = ? ORDER BY id";
+        try (Connection conn = Db.open();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, shopId(conn, session));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(readProduct(rs));
                 }
             }
-            return result;
-        });
+        }
+        return result;
     }
 
     private Product readProduct(ResultSet rs) throws SQLException {
@@ -89,37 +90,40 @@ public class MerchantModule implements HandlerModule {
         }
         return Db.inTransaction(conn -> {
             long shop = shopId(conn, session);
-            long id;
-            if (req.id() == null) {
-                try (PreparedStatement ps = conn.prepareStatement("""
-                        INSERT INTO products (name, price, stock, on_sale, shop_id)
-                        VALUES (?, ?, ?, ?, ?)
-                        """, Statement.RETURN_GENERATED_KEYS)) {
-                    bindProduct(ps, req);
-                    ps.setLong(5, shop);
-                    ps.executeUpdate();
-                    try (ResultSet keys = ps.getGeneratedKeys()) {
-                        if (!keys.next()) throw new SQLException("未取得商品编号");
-                        id = keys.getLong(1);
-                    }
-                }
+            Long id = req.id();
+            if (id == null) {
+                id = insertProduct(conn, shop, req);
             } else {
-                id = req.id();
-                try (PreparedStatement ps = conn.prepareStatement("""
-                        UPDATE products SET name=?, price=?, stock=?, on_sale=?
-                        WHERE id=? AND shop_id=?
-                        """)) {
-                    bindProduct(ps, req);
-                    ps.setLong(5, id);
-                    ps.setLong(6, shop);
-                    ps.executeUpdate();
-                }
+                updateProduct(conn, shop, req);
             }
             return findProduct(conn, id, shop);
         });
     }
 
-    private List<Order> orders(Session session) throws SQLException {
+    private long insertProduct(Connection conn, long shop, SaveProductReq req) throws SQLException {
+        String sql = "INSERT INTO products (name, price, stock, on_sale, shop_id) VALUES (?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            bindProduct(ps, req);
+            ps.setLong(5, shop);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (!keys.next()) throw new SQLException("未取得商品编号");
+                return keys.getLong(1);
+            }
+        }
+    }
+
+    private void updateProduct(Connection conn, long shop, SaveProductReq req) throws SQLException {
+        String sql = "UPDATE products SET name=?, price=?, stock=?, on_sale=? WHERE id=? AND shop_id=?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            bindProduct(ps, req);
+            ps.setLong(5, req.id());
+            ps.setLong(6, shop);
+            ps.executeUpdate();
+        }
+    }
+
+    private List<Order> orders(Session session, Empty req) throws SQLException {
         return Db.withConnection(conn -> OrderReader.findWhere(conn, "o.shop_id = ?", shopId(conn, session)));
     }
 
@@ -150,7 +154,8 @@ public class MerchantModule implements HandlerModule {
 
     private void refund(Connection conn, Order order) throws SQLException {
         // 与下单保持相同加锁顺序，按商品编号恢复库存，再退余额。
-        var items = order.items().stream().sorted(Comparator.comparingLong(OrderItem::productId)).toList();
+        List<OrderItem> items = new ArrayList<>(order.items());
+        items.sort((a, b) -> Long.compare(a.productId(), b.productId()));
         try (PreparedStatement ps = conn.prepareStatement("UPDATE products SET stock = stock + ? WHERE id = ?")) {
             for (OrderItem item : items) {
                 ps.setInt(1, item.quantity());

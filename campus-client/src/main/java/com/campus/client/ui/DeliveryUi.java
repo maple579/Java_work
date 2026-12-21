@@ -1,9 +1,11 @@
-package com.campus.client.ui.merchant;
+package com.campus.client.ui;
 
 import com.campus.client.AppContext;
 import com.campus.client.Navigator;
 import com.campus.client.net.Net;
+import com.campus.common.dto.UserInfo;
 import com.campus.common.model.Order;
+import com.campus.common.model.OrderItem;
 import com.campus.common.protocol.MessageType;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.scene.control.*;
@@ -14,7 +16,7 @@ import javafx.scene.layout.Region;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
 
 /** 各角色页面共用的表格、页头和按钮。 */
 public final class DeliveryUi {
@@ -25,9 +27,10 @@ public final class DeliveryUi {
         name.getStyleClass().add("page-title");
         Region space = new Region();
         HBox.setHgrow(space, Priority.ALWAYS);
-        HBox header = new HBox(12, name, space, new Label(AppContext.currentUser().displayName() + " · " + AppContext.currentUser().username()),
-                button("刷新", refresh), button("退出登录", () ->
-                Net.call(MessageType.LOGOUT, null, ignored -> Navigator.showLogin())));
+        UserInfo user = AppContext.currentUser();
+        Label account = new Label("昵称: " + user.displayName() + "   账号: " + user.username());
+        Button logout = button("退出登录", () -> Net.call(MessageType.LOGOUT, null, result -> Navigator.showLogin()));
+        HBox header = new HBox(12, name, space, account, button("刷新", refresh), logout);
         header.getStyleClass().add("student-header");
         return header;
     }
@@ -58,21 +61,27 @@ public final class DeliveryUi {
 
     /** 以编号恢复选择，避免刷新后把操作按钮指向另一行。 */
     public static <T> void setRows(TableView<T> table, List<T> rows, ToLongFunction<T> id) {
-        var selection = table.getSelectionModel();
-        T selected = selection.getSelectedItem();
-        selection.clearSelection();
+        T selected = table.getSelectionModel().getSelectedItem();
+        table.getSelectionModel().clearSelection();
         table.getItems().setAll(rows);
-        if (selected != null) {
-            rows.stream().filter(row -> id.applyAsLong(row) == id.applyAsLong(selected))
-                    .findFirst().ifPresent(selection::select);
+        if (selected == null) return;
+
+        long selectedId = id.applyAsLong(selected);
+        for (T row : rows) {
+            if (id.applyAsLong(row) == selectedId) {
+                table.getSelectionModel().select(row);
+                break;
+            }
         }
     }
 
     public static String orderDetails(Order order) {
-        if (order == null) return "请选择订单";
-        return order.orderNo() + " · " + order.status().label()
-                + "\n" + order.items().stream().map(i -> i.productName() + " × " + i.quantity())
-                .collect(Collectors.joining("，"))
-                + "\n收货点：" + order.destNodeName() + "    ¥" + order.totalAmount();
+        if (order == null) return "";
+        List<String> items = new ArrayList<>();
+        for (OrderItem item : order.items()) {
+            items.add(item.productName() + " × " + item.quantity());
+        }
+        return "订单号  " + order.orderNo() + "\n" + String.join("， ", items)
+                + "\n收货点  " + order.destNodeName() + "    ¥" + order.totalAmount();
     }
 }

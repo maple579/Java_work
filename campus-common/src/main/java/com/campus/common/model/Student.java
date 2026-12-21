@@ -11,9 +11,4 @@ public class Student extends User {
     public Role getRole() {
         return Role.STUDENT;
     }
-
-    @Override
-    public String homeTitle() {
-        return "校园外卖 · 学生端";
-    }
 }

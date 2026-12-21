@@ -1,8 +1,8 @@
 package com.campus.server.auth;
 
-import com.campus.common.dto.Empty;
-import com.campus.common.dto.RegisterReq;
-import com.campus.common.model.MapNode;
+import com.campus.common.dto.Requests.Empty;
+import com.campus.common.dto.Requests.RegisterReq;
+import com.campus.common.dto.MapData.MapNode;
 import com.campus.common.model.Role;
 import com.campus.common.protocol.ResultCode;
 import com.campus.server.core.BizException;
@@ -12,6 +12,8 @@ import com.campus.server.log.OpLog;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -32,7 +34,7 @@ final class Registration {
                 ORDER BY id
                 """;
         List<MapNode> nodes = new ArrayList<>();
-        try (var ps = conn.prepareStatement(sql); var rs = ps.executeQuery()) {
+        try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 nodes.add(new MapNode(rs.getInt("id"), rs.getString("name"), rs.getDouble("x"), rs.getDouble("y")));
             }
@@ -62,15 +64,7 @@ final class Registration {
         Db.inTransaction(conn -> {
             long userId = insertUser(conn, username, displayName, req.role(), hash);
             if (req.role() == Role.MERCHANT) {
-                if (pickupPoints(conn).stream().noneMatch(n -> n.id() == req.pickupNodeId())) {
-                    throw invalid("取餐点不可用，请重新选择");
-                }
-                try (var ps = conn.prepareStatement("INSERT INTO shops (owner_id, name, pickup_node_id) VALUES (?, ?, ?)")) {
-                    ps.setLong(1, userId);
-                    ps.setString(2, shop);
-                    ps.setInt(3, req.pickupNodeId());
-                    ps.executeUpdate();
-                }
+                insertShop(conn, userId, shop, req.pickupNodeId());
             }
             return null;
         });
@@ -78,17 +72,36 @@ final class Registration {
         return Empty.INSTANCE;
     }
 
+    private static void insertShop(Connection conn, long userId, String name, int pickupId) throws SQLException {
+        boolean found = false;
+        for (MapNode node : pickupPoints(conn)) {
+            if (node.id() == pickupId) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) throw invalid("取餐点不可用，请重新选择");
+
+        String sql = "INSERT INTO shops (owner_id, name, pickup_node_id) VALUES (?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            ps.setString(2, name);
+            ps.setInt(3, pickupId);
+            ps.executeUpdate();
+        }
+    }
+
     private static long insertUser(Connection conn, String username, String displayName,
                                    Role role, String hash) throws SQLException {
         String sql = "INSERT INTO users (username, password_hash, display_name, role, balance) VALUES (?, ?, ?, ?, ?)";
-        try (var ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, username);
             ps.setString(2, hash);
             ps.setString(3, displayName);
             ps.setString(4, role.name());
             ps.setBigDecimal(5, role == Role.STUDENT ? new BigDecimal("100.00") : BigDecimal.ZERO);
             ps.executeUpdate();
-            try (var keys = ps.getGeneratedKeys()) {
+            try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (!keys.next()) throw new SQLException("未取得用户编号");
                 return keys.getLong(1);
             }

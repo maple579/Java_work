@@ -1,6 +1,6 @@
 package com.campus.client.ui.student;
 
-import com.campus.common.dto.CartLine;
+import com.campus.common.dto.Requests.CartLine;
 import com.campus.common.model.Product;
 
 import java.math.BigDecimal;
@@ -32,16 +32,18 @@ class ShoppingCart {
     }
 
     void add(Product product) {
-        if (product.onSale() && quantity(product) < product.stock()) {
-            quantities.put(product.id(), quantity(product) + 1);
+        int count = quantity(product);
+        if (product.onSale() && count < product.stock()) {
+            quantities.put(product.id(), count + 1);
         }
     }
 
     void subtract(Product product) {
-        if (quantity(product) <= 1) {
+        int count = quantity(product);
+        if (count <= 1) {
             quantities.remove(product.id());
         } else {
-            quantities.put(product.id(), quantity(product) - 1);
+            quantities.put(product.id(), count - 1);
         }
     }
 
@@ -61,8 +63,9 @@ class ShoppingCart {
     List<CartLine> lines() {
         List<CartLine> result = new ArrayList<>();
         for (Product product : menu) {
-            if (quantity(product) > 0) {
-                result.add(new CartLine(product.id(), quantity(product)));
+            int count = quantity(product);
+            if (count > 0) {
+                result.add(new CartLine(product.id(), count));
             }
         }
         return result;

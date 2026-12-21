@@ -1,7 +1,7 @@
 package com.campus.server.auth;
 
-import com.campus.common.dto.Empty;
-import com.campus.common.dto.LoginReq;
+import com.campus.common.dto.Requests.Empty;
+import com.campus.common.dto.Requests.LoginReq;
 import com.campus.common.dto.UserInfo;
 import com.campus.common.protocol.MessageType;
 import com.campus.common.protocol.ResultCode;
@@ -12,10 +12,7 @@ import com.campus.server.core.Session;
 import com.campus.server.db.Db;
 import com.campus.server.log.OpLog;
 
-/**
- * 账号（负责人 B，任务 B03）：注册、登录、退出、查询自己的信息。
- * 是否登录、角色是否允许，已由分发器按 MessageType 统一检查，这里不用再管。
- */
+/** 注册、登录、退出和查询个人信息。 */
 public class AuthModule implements HandlerModule {
 
     @Override

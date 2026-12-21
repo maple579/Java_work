@@ -7,13 +7,6 @@ import com.campus.common.model.Role;
 public class Session {
     private volatile UserInfo user;
 
-    /** 测试用：直接创建一个已登录的会话。 */
-    public static Session loggedIn(long userId, String username, Role role) {
-        Session s = new Session();
-        s.login(new UserInfo(userId, username, username, role, null));
-        return s;
-    }
-
     public void login(UserInfo user) {
         this.user = user;
     }

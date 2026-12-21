@@ -44,7 +44,7 @@ final class PasswordUtil {
     }
 
     private static byte[] derive(String password, byte[] salt) {
-        var spec = new PBEKeySpec(password.toCharArray(), salt, 600_000, 224);
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, 600_000, 224);
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
         } catch (GeneralSecurityException e) {

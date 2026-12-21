@@ -19,6 +19,9 @@ import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -44,11 +47,7 @@ public class SocketServer implements AutoCloseable, Push.Service {
         listener = new ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"));
         Push.install(this);
         pool.execute(this::acceptClients);
-        System.out.println("服务端已启动 127.0.0.1:" + localPort());
-    }
-
-    int localPort() {
-        return listener.getLocalPort();
+        System.out.println("服务端已启动 127.0.0.1:" + listener.getLocalPort());
     }
 
     private void acceptClients() {
@@ -64,14 +63,16 @@ public class SocketServer implements AutoCloseable, Push.Service {
             }
         } finally {
             // 停止接入后再关闭已有连接，避免遗漏刚接入的客户端。
-            clients.keySet().forEach(this::disconnect);
+            for (Socket socket : clients.keySet()) {
+                disconnect(socket);
+            }
             pool.shutdown();
         }
     }
 
     private void handle(Socket socket) {
         Session session = clients.get(socket);
-        try (socket; var in = new BufferedReader(new InputStreamReader(socket.getInputStream(), UTF_8))) {
+        try (socket; BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), UTF_8))) {
             String line;
             while ((line = in.readLine()) != null) {
                 Message request = Json.parseLine(line);
@@ -97,22 +98,29 @@ public class SocketServer implements AutoCloseable, Push.Service {
 
     @Override
     public void orderUpdated(Order order) {
-        boolean hasMerchant = clients.values().stream().anyMatch(s -> s.role() == Role.MERCHANT);
-        long ownerId = hasMerchant ? shopOwner(order.shopId()) : -1L;
         Message push = Message.push(MessageType.ORDER_UPDATED, Json.toTree(order));
-        clients.forEach((socket, session) -> {
-            UserInfo user = session.user();
-            if (user != null && shouldNotify(user, order, ownerId)) {
-                try {
-                    send(socket, push);
-                } catch (IOException e) {
-                    disconnect(socket);
-                }
+        // 遇到第一个在线商家时再查店主，同一笔订单只查一次。
+        long ownerId = -1;
+        boolean ownerChecked = false;
+        for (Map.Entry<Socket, Session> client : clients.entrySet()) {
+            UserInfo user = client.getValue().user();
+            if (user == null) continue;
+            if (user.role() == Role.MERCHANT && !ownerChecked) {
+                ownerId = shopOwner(order.shopId());
+                ownerChecked = true;
             }
-        });
+            if (!shouldNotify(user, order, ownerId)) continue;
+
+            Socket socket = client.getKey();
+            try {
+                send(socket, push);
+            } catch (IOException e) {
+                disconnect(socket);
+            }
+        }
     }
 
-    static boolean shouldNotify(UserInfo user, Order order, long ownerId) {
+    private static boolean shouldNotify(UserInfo user, Order order, long ownerId) {
         return switch (user.role()) {
             case STUDENT -> user.id() == order.studentId();
             case MERCHANT -> user.id() == ownerId;
@@ -123,15 +131,13 @@ public class SocketServer implements AutoCloseable, Push.Service {
 
     // 订单只有店铺编号，推送给商家时需要查所属账号。
     private long shopOwner(long shopId) {
-        try {
-            return Db.withConnection(conn -> {
-                try (var ps = conn.prepareStatement("SELECT owner_id FROM shops WHERE id = ?")) {
-                    ps.setLong(1, shopId);
-                    try (var rs = ps.executeQuery()) {
-                        return rs.next() ? rs.getLong(1) : -1L;
-                    }
-                }
-            });
+        String sql = "SELECT owner_id FROM shops WHERE id = ?";
+        try (Connection conn = Db.open();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, shopId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : -1L;
+            }
         } catch (SQLException e) {
             // 订单已经提交，商家查询失败不影响学生和骑手收到通知。
             System.err.println("读取店铺所属账号失败：" + e.getMessage());

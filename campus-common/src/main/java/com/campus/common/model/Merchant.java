@@ -12,9 +12,4 @@ public class Merchant extends User {
     public Role getRole() {
         return Role.MERCHANT;
     }
-
-    @Override
-    public String homeTitle() {
-        return "校园外卖 · 商家端";
-    }
 }

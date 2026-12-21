@@ -2,9 +2,9 @@ package com.campus.client.ui.login;
 
 import com.campus.client.Navigator;
 import com.campus.client.net.Net;
-import com.campus.common.dto.LoginReq;
-import com.campus.common.dto.RegisterReq;
-import com.campus.common.model.MapNode;
+import com.campus.common.dto.Requests.LoginReq;
+import com.campus.common.dto.Requests.RegisterReq;
+import com.campus.common.dto.MapData.MapNode;
 import com.campus.common.model.Role;
 import com.campus.common.protocol.MessageType;
 import javafx.fxml.FXML;
@@ -17,7 +17,7 @@ public class LoginController {
     @FXML private VBox form, profile, merchant;
     @FXML private TextField usernameField, displayName, shopName;
     @FXML private PasswordField passwordField, confirm;
-    @FXML private Label subtitle, errorLabel;
+    @FXML private Label errorLabel;
     @FXML private Button submit, toggle;
     @FXML private ComboBox<String> role, pickup;
 
@@ -26,7 +26,10 @@ public class LoginController {
 
     @FXML
     private void initialize() {
-        for (Role r : Role.values()) role.getItems().add(r.label());
+        errorLabel.managedProperty().bind(errorLabel.textProperty().isNotEmpty());
+        for (Role r : Role.values()) {
+            role.getItems().add(r.label());
+        }
         role.getSelectionModel().selectFirst();
         role.setOnAction(e -> updateRole());
         profile.managedProperty().bind(profile.visibleProperty());
@@ -46,7 +49,10 @@ public class LoginController {
             Net.call(MessageType.PICKUP_POINTS, null, (List<MapNode> nodes) -> {
                 form.setDisable(false);
                 points = nodes;
-                pickup.getItems().setAll(nodes.stream().map(MapNode::name).toList());
+                pickup.getItems().clear();
+                for (MapNode node : nodes) {
+                    pickup.getItems().add(node.name());
+                }
                 if (nodes.isEmpty()) errorLabel.setText("暂无取餐点，请先导入校园地图");
             }, this::failed);
         }
@@ -66,7 +72,6 @@ public class LoginController {
         confirm.clear();
         passwordField.setPromptText(registering ? "设置密码（8～128 个字符）" : "密码");
         errorLabel.setText("");
-        subtitle.setText(registering ? "创建账号，选择你的身份" : "登录后继续查看你的订单和个人信息");
         submit.setText(registering ? "注册" : "登录");
         toggle.setText(registering ? "已有账号？返回登录" : "没有账号？立即注册");
     }
@@ -76,6 +81,7 @@ public class LoginController {
         if (form.isDisabled()) return;
         String username = usernameField.getText().strip();
         String password = passwordField.getText();
+        if (!registering) passwordField.setPromptText("密码");
         if (username.isEmpty() || password.isEmpty()) {
             errorLabel.setText("请输入账号和密码");
             return;
@@ -90,16 +96,24 @@ public class LoginController {
             return;
         }
         Role identity = selectedRole();
-        int index = pickup.getSelectionModel().getSelectedIndex();
-        boolean seller = identity == Role.MERCHANT;
-        var req = new RegisterReq(username, password, displayName.getText(), identity,
-                seller ? shopName.getText() : null, seller && index >= 0 ? points.get(index).id() : null);
+        String shop = null;
+        Integer pickupId = null;
+        if (identity == Role.MERCHANT) {
+            shop = shopName.getText();
+            int index = pickup.getSelectionModel().getSelectedIndex();
+            if (index < 0) {
+                errorLabel.setText("请选择取餐点");
+                return;
+            }
+            pickupId = points.get(index).id();
+        }
+        RegisterReq req = new RegisterReq(username, password, displayName.getText(), identity, shop, pickupId);
         form.setDisable(true);
         Net.call(MessageType.REGISTER, req, ignored -> {
             form.setDisable(false);
             switchMode();
             usernameField.setText(username);
-            subtitle.setText("注册成功，请输入刚设置的密码登录");
+            passwordField.setPromptText("注册成功，请输入密码登录");
             passwordField.requestFocus();
         }, this::failed);
     }

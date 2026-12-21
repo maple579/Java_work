@@ -1,9 +1,9 @@
 package com.campus.server.student;
 
-import com.campus.common.dto.Empty;
-import com.campus.common.dto.IdReq;
-import com.campus.common.dto.PlaceOrderReq;
-import com.campus.common.dto.RechargeReq;
+import com.campus.common.dto.Requests.Empty;
+import com.campus.common.dto.Requests.IdReq;
+import com.campus.common.dto.Requests.PlaceOrderReq;
+import com.campus.common.dto.Requests.RechargeReq;
 import com.campus.common.dto.UserInfo;
 import com.campus.common.model.Order;
 import com.campus.common.model.Product;
@@ -96,7 +96,7 @@ public class StudentModule implements HandlerModule {
                     UPDATE users SET balance = balance + ?
                     WHERE id = ? AND role = 'STUDENT' AND enabled = 1 AND balance <= ?
                     """;
-            try (var ps = conn.prepareStatement(sql)) {
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setBigDecimal(1, request.amount());
                 ps.setLong(2, id);
                 ps.setBigDecimal(3, RechargeReq.MAX_BALANCE.subtract(request.amount()));
@@ -105,24 +105,28 @@ public class StudentModule implements HandlerModule {
                 }
             }
             UserInfo user = UserDao.findById(conn, id).user().toInfo();
-            // 待接单的订单仍可能全额退款，余额字段需留出退款空间。
-            String pending = """
-                    SELECT COALESCE(SUM(total_amount), 0) FROM orders
-                    WHERE student_id = ? AND status = 'WAITING_ACCEPT'
-                    """;
-            try (var ps = conn.prepareStatement(pending)) {
-                ps.setLong(1, id);
-                try (var rs = ps.executeQuery()) {
-                    rs.next();
-                    if (user.balance().add(rs.getBigDecimal(1)).compareTo(RechargeReq.MAX_BALANCE) > 0) {
-                        throw new BizException(ResultCode.BAD_REQUEST, "余额与待接单金额之和超出上限，请减少充值金额");
-                    }
-                }
-            }
+            checkRefundLimit(conn, user);
             return user;
         });
         OpLog.record(updated.username(), "RECHARGE", "虚拟充值 " + request.amount().toPlainString() + " 元");
         return updated;
+    }
+
+    private void checkRefundLimit(Connection conn, UserInfo user) throws SQLException {
+        // 待接单的订单仍可能全额退款，余额字段需留出退款空间。
+        String pending = """
+                SELECT COALESCE(SUM(total_amount), 0) FROM orders
+                WHERE student_id = ? AND status = 'WAITING_ACCEPT'
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(pending)) {
+            ps.setLong(1, user.id());
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                if (user.balance().add(rs.getBigDecimal(1)).compareTo(RechargeReq.MAX_BALANCE) > 0) {
+                    throw new BizException(ResultCode.BAD_REQUEST, "余额与待接单金额之和超出上限，请减少充值金额");
+                }
+            }
+        }
     }
 
     private List<Order> myOrders(Session session, Empty request) throws SQLException {
@@ -138,7 +142,7 @@ public class StudentModule implements HandlerModule {
                 """;
         Order order = Db.inTransaction(conn -> {
             int changed;
-            try (var ps = conn.prepareStatement(sql)) {
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setLong(1, request.id());
                 ps.setLong(2, session.userId());
                 changed = ps.executeUpdate();

@@ -2,14 +2,12 @@ package com.campus.client.ui.student;
 
 import com.campus.client.net.Net;
 import com.campus.client.ui.map.MapView;
-import com.campus.common.dto.IdReq;
+import com.campus.common.dto.Requests.IdReq;
 import com.campus.common.dto.MapData;
 import com.campus.common.model.Order;
 import com.campus.common.model.OrderItem;
 import com.campus.common.model.OrderStatus;
 import com.campus.common.protocol.MessageType;
-import javafx.event.ActionEvent;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
@@ -32,6 +30,7 @@ class OrdersPane extends HBox {
     private final Label error = label("", "error-text");
     private MapData map;
     private Order selected;
+    private Button selectedButton;
 
     OrdersPane() {
         getStyleClass().add("student-content");
@@ -42,7 +41,8 @@ class OrdersPane extends HBox {
         route.setDisable(true);
         route.setOnAction(e -> MapView.showRoute(getScene(), map, selected));
         confirm.getStyleClass().add("primary-button");
-        confirm.setOnAction(this::confirmReceipt);
+        confirm.setOnAction(e -> confirmReceipt());
+        error.managedProperty().bind(error.textProperty().isNotEmpty());
         VBox right = new VBox(scroll(detail));
         right.getStyleClass().add("card");
         HBox.setHgrow(right, Priority.ALWAYS);
@@ -60,38 +60,48 @@ class OrdersPane extends HBox {
 
     private void showOrders(List<Order> orders) {
         history.getChildren().clear();
+        selectedButton = null;
         if (orders.isEmpty()) {
             history.getChildren().add(label("还没有订单", "muted-text"));
-            detail.getChildren().setAll(label("下单后可以在这里查看进度", "muted-text"));
+            detail.getChildren().clear();
+            selected = null;
             return;
         }
-        Order current = orders.getFirst();
+        Button first = null;
         for (Order order : orders) {
-            if (selected != null && order.id() == selected.id()) {
-                current = order;
-            }
             Button button = new Button(order.shopName() + "    " + order.status().label()
                     + "\n" + order.createdAt() + "    ¥" + order.totalAmount());
             button.getStyleClass().add("order-button");
             button.setMaxWidth(Double.MAX_VALUE);
-            button.setUserData(order);
-            button.setOnAction(this::openOrder);
+            button.setOnAction(e -> select(order, button));
             history.getChildren().add(button);
+            if (first == null) first = button;
+            if (selected != null && order.id() == selected.id()) {
+                select(order, button);
+            }
         }
-        select(current);
+        if (selectedButton == null) {
+            select(orders.getFirst(), first);
+        }
     }
 
-    private void openOrder(ActionEvent event) {
-        Button button = (Button) event.getSource();
-        select((Order) button.getUserData());
-    }
-
-    void select(Order order) {
+    void showNewOrder(Order order) {
         selected = order;
-        for (Node row : history.getChildren()) {
-            Order item = (Order) row.getUserData();
-            row.setDisable(item != null && item.id() == order.id());
+        showDetails(order);
+        refresh();
+    }
+
+    private void select(Order order, Button button) {
+        if (selectedButton != null) {
+            selectedButton.setDisable(false);
         }
+        selectedButton = button;
+        selectedButton.setDisable(true);
+        selected = order;
+        showDetails(order);
+    }
+
+    private void showDetails(Order order) {
         Label status = label(order.status().label(), "status-badge");
         HBox title = new HBox(label(order.shopName(), "section-title"), spacer(), status);
         title.getStyleClass().add("student-row");
@@ -111,7 +121,7 @@ class OrdersPane extends HBox {
         detail.getChildren().addAll(new Separator(), sum, new HBox(12, route, confirm), error);
     }
 
-    private void confirmReceipt(ActionEvent event) {
+    private void confirmReceipt() {
         confirm.setDisable(true);
         Net.call(MessageType.CONFIRM_RECEIPT, new IdReq(selected.id()), ignored -> refresh(), this::confirmFailed);
     }

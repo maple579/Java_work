@@ -1,7 +1,7 @@
 package com.campus.server.rider;
 
-import com.campus.common.dto.Empty;
-import com.campus.common.dto.IdReq;
+import com.campus.common.dto.Requests.Empty;
+import com.campus.common.dto.Requests.IdReq;
 import com.campus.common.model.Order;
 import com.campus.common.protocol.MessageType;
 import com.campus.common.protocol.ResultCode;
@@ -9,22 +9,35 @@ import com.campus.server.core.*;
 import com.campus.server.db.Db;
 import com.campus.server.db.OrderReader;
 
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Objects;
 
 /** 抢单和送达时，在同一事务更新订单和配送记录。 */
 public class RiderModule implements HandlerModule {
     @Override
     public void register(HandlerRegistry registry) {
-        registry.register(MessageType.AVAILABLE_ORDERS, (Session s, Empty req) ->
-                Db.withConnection(conn -> OrderReader.findWhere(conn, "o.status = 'WAITING_DELIVERY' AND o.rider_id IS NULL")));
+        registry.register(MessageType.AVAILABLE_ORDERS, this::availableOrders);
         registry.register(MessageType.CLAIM_ORDER, this::claim);
-        registry.register(MessageType.MY_DELIVERIES, (Session s, Empty req) ->
-                Db.withConnection(conn -> OrderReader.findWhere(conn, "o.rider_id = ?", s.userId())));
+        registry.register(MessageType.MY_DELIVERIES, this::myDeliveries);
         registry.register(MessageType.CONFIRM_DELIVERED, this::deliver);
     }
 
+    private List<Order> availableOrders(Session session, Empty req) throws SQLException {
+        try (Connection conn = Db.open()) {
+            return OrderReader.findWhere(conn, "o.status = 'WAITING_DELIVERY' AND o.rider_id IS NULL");
+        }
+    }
+
+    private List<Order> myDeliveries(Session session, Empty req) throws SQLException {
+        try (Connection conn = Db.open()) {
+            return OrderReader.findWhere(conn, "o.rider_id = ?", session.userId());
+        }
+    }
+
+    // 只有第一个抢到订单的骑手能更新这一行，其他请求不会写配送记录。
     private Order claim(Session session, IdReq req) throws SQLException {
         Order result = Db.inTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement("""

@@ -17,7 +17,7 @@ public final class UserDao {
 
     static void upgradePassword(long id, String oldHash, String newHash) throws SQLException {
         Db.withConnection(conn -> {
-            try (var ps = conn.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?")) {
+            try (PreparedStatement ps = conn.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?")) {
                 ps.setString(1, newHash);
                 ps.setLong(2, id);
                 ps.setString(3, oldHash);
@@ -26,7 +26,7 @@ public final class UserDao {
         });
     }
 
-    /** 数据库里的一行用户记录。record 相当于 Python 的 dataclass，自动生成构造函数和取值方法。 */
+    /** 用户记录，密码摘要只在服务端使用。 */
     public record UserRow(User user, String passwordHash, boolean enabled) {
     }
 
@@ -44,7 +44,6 @@ public final class UserDao {
     }
 
     private static UserRow find(Connection conn, String sql, Object param) throws SQLException {
-        // try (...) 会在结束时自动关闭资源，类似 Python 的 with
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setObject(1, param);  // 填入第 1 个 ?，防止 SQL 注入
             ResultSet rs = ps.executeQuery();

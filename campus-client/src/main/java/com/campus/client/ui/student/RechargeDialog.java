@@ -1,5 +1,7 @@
 package com.campus.client.ui.student;
 
+import javafx.scene.Node;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
@@ -14,17 +16,15 @@ import java.math.BigDecimal;
 final class RechargeDialog extends Dialog<BigDecimal> {
     RechargeDialog(Window owner) {
         initOwner(owner);
-        setTitle("余额充值");
+        setTitle("虚拟余额充值");
         TextField amount = new TextField();
         amount.setPromptText("输入金额，最多两位小数");
-        Label hint = new Label("仅增加虚拟余额，不会产生实际扣款。");
-        hint.getStyleClass().add("muted-text");
-        var pane = getDialogPane();
+        DialogPane pane = getDialogPane();
         pane.getStylesheets().addAll(owner.getScene().getStylesheets());
-        pane.setContent(new VBox(10, new Label("充值金额（元）"), amount, hint));
+        pane.setContent(new VBox(10, new Label("充值金额（元）"), amount));
         ButtonType confirm = new ButtonType("确认充值", ButtonBar.ButtonData.OK_DONE);
         pane.getButtonTypes().addAll(confirm, ButtonType.CANCEL);
-        var button = pane.lookupButton(confirm);
+        Node button = pane.lookupButton(confirm);
         button.getStyleClass().add("primary-button");
         button.setDisable(true);
         amount.textProperty().addListener((obs, old, value) -> button.setDisable(!valid(value)));

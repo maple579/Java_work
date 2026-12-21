@@ -11,9 +11,4 @@ public class Rider extends User {
     public Role getRole() {
         return Role.RIDER;
     }
-
-    @Override
-    public String homeTitle() {
-        return "校园外卖 · 骑手端";
-    }
 }

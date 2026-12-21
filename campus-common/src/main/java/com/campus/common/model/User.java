@@ -23,23 +23,8 @@ public abstract class User {
 
     public abstract Role getRole();
 
-    /** 登录后首页标题，各角色不同。 */
-    public abstract String homeTitle();
-
     public long getId() {
         return id;
-    }
-
-    public String getUsername() {
-        return username;
-    }
-
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    public BigDecimal getBalance() {
-        return balance;
     }
 
     public UserInfo toInfo() {

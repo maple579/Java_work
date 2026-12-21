@@ -13,11 +13,6 @@
     <artifactId>campus-client</artifactId>
     <name>campus-client</name>
 
-    <properties>
-        <!-- 用 -Dclient.main=com.campus.client.MockClientMain 切换到离线假数据模式 -->
-        <client.main>com.campus.client.ClientMain</client.main>
-    </properties>
-
     <dependencies>
         <dependency>
             <groupId>com.campus</groupId>
@@ -39,7 +34,7 @@
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>${client.main}</mainClass>
+                    <mainClass>com.campus.client.ClientMain</mainClass>
                 </configuration>
             </plugin>
         </plugins>

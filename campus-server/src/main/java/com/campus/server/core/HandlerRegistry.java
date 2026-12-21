@@ -1,6 +1,6 @@
 package com.campus.server.core;
 
-import com.campus.common.dto.Empty;
+import com.campus.common.dto.Requests.Empty;
 import com.campus.common.protocol.Json;
 import com.campus.common.protocol.Message;
 import com.campus.common.protocol.MessageType;
@@ -12,11 +12,7 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * 按消息类型分发请求。统一负责：登录检查、角色检查、JSON 转换、异常转失败响应。
- * 网络层（A）收到一条请求后调用 {@link #dispatch}，把返回的消息发回客户端。
- * 单元测试可以直接调用 dispatch，不需要启动网络。
- */
+/** 根据消息类型检查权限、解析参数并调用对应的处理方法。 */
 public class HandlerRegistry {
     private static final Logger LOG = Logger.getLogger(HandlerRegistry.class.getName());
 
@@ -29,10 +25,6 @@ public class HandlerRegistry {
         if (handlers.putIfAbsent(type, handler) != null) {
             throw new IllegalStateException("消息类型重复注册: " + type);
         }
-    }
-
-    public boolean isRegistered(MessageType type) {
-        return handlers.containsKey(type);
     }
 
     @SuppressWarnings("unchecked")
@@ -53,7 +45,7 @@ public class HandlerRegistry {
         Handler<Object, Object> handler = (Handler<Object, Object>) handlers.get(type);
         if (handler == null) {
             return Message.fail(id, type, ResultCode.NOT_IMPLEMENTED,
-                    "功能尚未实现：" + type + "（负责人 " + type.owner() + "）");
+                    "功能尚未实现：" + type);
         }
         try {
             Object body = Json.fromTree(request.data(), type.requestType());

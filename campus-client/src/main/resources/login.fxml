@@ -8,7 +8,6 @@
     <VBox fx:id="form" alignment="CENTER_LEFT" spacing="10" styleClass="card"
           maxWidth="410" maxHeight="-Infinity">
         <Label text="校园外卖及智能配送系统" styleClass="page-title"/>
-        <Label fx:id="subtitle" text="登录后继续查看你的订单和个人信息" styleClass="muted-text"/>
         <TextField fx:id="usernameField" promptText="账号"/>
         <VBox fx:id="profile" spacing="10" visible="false" managed="false">
             <TextField fx:id="displayName" promptText="昵称"/>

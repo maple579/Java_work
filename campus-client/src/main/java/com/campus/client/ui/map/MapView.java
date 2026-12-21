@@ -1,11 +1,11 @@
 package com.campus.client.ui.map;
 
 import com.campus.common.dto.MapData;
-import com.campus.common.model.MapEdge;
-import com.campus.common.model.MapNode;
+import com.campus.common.dto.MapData.MapEdge;
+import com.campus.common.dto.MapData.MapNode;
 import com.campus.common.model.Order;
-import com.campus.common.path.PathFinders;
-import com.campus.common.path.PathResult;
+import com.campus.common.path.DijkstraPathFinder;
+import com.campus.common.path.PathFinder.PathResult;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
@@ -23,9 +23,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 学生和骑手共用。创建后调用 showPath(PathFinders.create(map).shortestPath(from, to))。 */
+/** 学生和骑手共用的订单配送地图。 */
 public class MapView extends StackPane {
-    private static final Color ROUTE = Color.web("#087f72");
+    private static final Color ROUTE = Color.web("#d29b00");
+    private static final Color ROUTE_TEXT = Color.web("#805a00");
     private static final Color INK = Color.web("#203950");
     private final Canvas canvas = new Canvas();
     private final Label info = new Label();
@@ -33,7 +34,7 @@ public class MapView extends StackPane {
     private final List<MapEdge> roads;
     private List<Integer> path = List.of();
 
-    public MapView(MapData map) {
+    private MapView(MapData map) {
         for (MapNode node : map.nodes()) {
             nodes.put(node.id(), node);
         }
@@ -43,40 +44,33 @@ public class MapView extends StackPane {
         info.setFont(Font.font("Microsoft YaHei", FontWeight.BOLD, 16));
         setAlignment(info, Pos.TOP_CENTER);
         getChildren().addAll(canvas, info);
-        clearPath();
     }
 
     /** 学生和骑手用同一窗口查看订单路线。 */
     public static void showRoute(Scene owner, MapData map, Order order) {
-        var view = new MapView(map);
-        view.showPath(PathFinders.create(map).shortestPath(order.pickupNodeId(), order.destNodeId()));
-        var window = new Stage();
+        MapView view = new MapView(map);
+        view.showPath(new DijkstraPathFinder(map).shortestPath(order.pickupNodeId(), order.destNodeId()));
+        Stage window = new Stage();
         window.initOwner(owner.getWindow());
         window.setTitle(order.shopName() + " → " + order.destNodeName());
-        var scene = new Scene(view, 820, 660);
+        Scene scene = new Scene(view, 820, 660);
         scene.getStylesheets().addAll(owner.getStylesheets());
         window.setScene(scene);
         window.show();
     }
 
-    public void showPath(PathResult result) {
+    private void showPath(PathResult result) {
+        info.getStyleClass().removeAll("route-info", "error-text");
         if (result == null || !result.reachable()) {
             path = List.of();
             info.setText("模拟路网无法到达，请选择其他地点");
-            info.setTextFill(Color.FIREBRICK);
+            info.getStyleClass().add("error-text");
         } else {
             path = result.nodeIds();
             info.setText(nodes.get(path.getFirst()).name() + " → " + nodes.get(path.getLast()).name()
-                    + "   ·   约 " + result.distance() + " 米");
-            info.setTextFill(ROUTE);
+                    + "      约 " + result.distance() + " 米");
+            info.getStyleClass().add("route-info");
         }
-        requestLayout();
-    }
-
-    public void clearPath() {
-        path = List.of();
-        info.setText("中山大学珠海校区   ·   选择起点和终点查看最短路线");
-        info.setTextFill(INK);
         requestLayout();
     }
 
@@ -99,7 +93,7 @@ public class MapView extends StackPane {
         drawCampus(g);
 
         for (MapEdge road : roads) {
-            drawRoad(g, road.from(), road.to(), Color.web("#afc1c3"), 5);
+            drawRoad(g, road.from(), road.to(), Color.web("#c9bfa6"), 5);
         }
         for (int i = 1; i < path.size(); i++) {
             drawRoad(g, path.get(i - 1), path.get(i), ROUTE, 9);
@@ -119,9 +113,9 @@ public class MapView extends StackPane {
 
     // 山地、海岸和湖面只作方位提示，不参与最短路计算。
     private void drawCampus(GraphicsContext g) {
-        g.setFill(Color.web("#f3f6ef"));
+        g.setFill(Color.web("#fcf8e8"));
         g.fillRect(0, 0, 800, 650);
-        g.setFill(Color.web("#deeddf"));
+        g.setFill(Color.web("#f4e5ad"));
         g.beginPath();
         g.moveTo(0, 0);
         g.lineTo(345, 0);
@@ -141,7 +135,7 @@ public class MapView extends StackPane {
         g.fillText("唐家湾", 711, 515);
         g.setFill(INK);
         g.fillText("↑ 北", 745, 40);
-        g.fillText("珠海校区  /  模拟路网  ·  单位：米", 155, 628);
+        g.fillText("距离（米）", 80, 628);
     }
 
     private void drawRoad(GraphicsContext g, int from, int to, Color color, int width) {
@@ -154,10 +148,6 @@ public class MapView extends StackPane {
 
     private void drawNode(GraphicsContext g, MapNode node) {
         Color color = path.contains(node.id()) ? ROUTE : INK;
-        if (node.id() == 12) {
-            color = Color.web("#697675");
-            badge(g, "模拟封路", node.x(), node.y() + 27, 84, 15, color);
-        }
         if (path.size() > 1 && node.id() == path.getLast()) {
             color = Color.web("#c45127");
         }
@@ -167,7 +157,7 @@ public class MapView extends StackPane {
         g.fillOval(node.x() - 9, node.y() - 9, 18, 18);
         double width = node.name().length() * 18 + 16;
         double x = Math.clamp(node.x(), width / 2 + 4, 796 - width / 2);
-        badge(g, node.name(), x, node.y() - 26, width, 18, color);
+        badge(g, node.name(), x, node.y() - 26, width, 18, color.equals(ROUTE) ? ROUTE_TEXT : color);
     }
 
     private void badge(GraphicsContext g, String text, double x, double y, double width, int size, Color color) {

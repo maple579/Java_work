@@ -1,9 +1,10 @@
 package com.campus.client.net;
 
-import com.campus.common.dto.Empty;
+import com.campus.common.dto.Requests.Empty;
 import com.campus.common.protocol.Json;
 import com.campus.common.protocol.Message;
 import com.campus.common.protocol.MessageType;
+import com.google.gson.JsonElement;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 
@@ -15,41 +16,25 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
-/**
- * 客户端调用服务端的唯一入口。所有回调都在 JavaFX 应用线程执行，可以直接改界面。
- *
- * <pre>
- * Net.call(MessageType.LIST_SHOPS, null, (List&lt;Shop&gt; shops) -&gt; table.getItems().setAll(shops));
- * Net.call(MessageType.CLAIM_ORDER, new IdReq(id), (Order o) -&gt; refresh(), err -&gt; showTip(err));
- * Net.onPush(MessageType.ORDER_UPDATED, (Order o) -&gt; refresh());
- * </pre>
- */
+/** 客户端统一收发消息。界面更新必须在 JavaFX 线程上执行。 */
 public final class Net {
-    private record Pending(MessageType type, Consumer<Object> onOk, Consumer<String> onErr) {
-    }
+    // 每个请求都有编号，收到回复后，按编号找到对应的成功和失败处理方法。
+    private record Pending(Consumer<JsonElement> onOk, Consumer<String> onError) {}
 
     private static final Map<String, Pending> PENDING = new ConcurrentHashMap<>();
-    private static final Map<MessageType, List<Consumer<Object>>> LISTENERS = new ConcurrentHashMap<>();
+    private static final Map<MessageType, List<Consumer<JsonElement>>> LISTENERS = new ConcurrentHashMap<>();
     private static final AtomicLong SEQ = new AtomicLong();
-    private static volatile Transport transport;
+    private static final SocketTransport connection = new SocketTransport();
 
     private Net() {
     }
 
-    /** 启动时由 ClientApp 调用一次。 */
-    public static synchronized void use(Transport t) throws IOException {
-        if (transport != null) {
-            transport.close();
-        }
-        transport = t;
-        t.start(Net::receive);
+    public static void connect(String host, int port) throws IOException {
+        connection.connect(host, port);
     }
 
     public static void shutdown() {
-        Transport t = transport;
-        if (t != null) {
-            t.close();
-        }
+        connection.close();
     }
 
     /** 发送请求；失败时弹出错误提示框。 */
@@ -57,34 +42,32 @@ public final class Net {
         call(type, request, onOk, Net::showError);
     }
 
-    /**
-     * 发送请求。
-     *
-     * @param request 请求数据，类型必须与 type.requestType() 一致；无参数传 null
-     * @param onOk    成功回调，参数类型与 type.responseType() 一致
-     * @param onErr   失败回调，参数是给用户看的失败原因
-     */
-    @SuppressWarnings("unchecked")
+    /** type 决定响应数据的类型，例如 LIST_PRODUCTS 返回商品列表。 */
     public static <T> void call(MessageType type, Object request, Consumer<T> onOk, Consumer<String> onErr) {
         String id = "c" + SEQ.incrementAndGet();
-        PENDING.put(id, new Pending(type, (Consumer<Object>) onOk, onErr));
+        PENDING.put(id, new Pending(decode(type, onOk), onErr));
         Object body = request == null ? Empty.INSTANCE : request;
         try {
-            Transport t = transport;
-            if (t == null) {
-                throw new IOException("未连接服务端");
-            }
-            t.send(Message.request(id, type, Json.toTree(body)));
+            connection.send(Message.request(id, type, Json.toTree(body)));
         } catch (IOException | RuntimeException e) {
-            PENDING.remove(id);
-            fx(() -> onErr.accept("发送失败：" + e.getMessage()));
+            if (PENDING.remove(id) != null) {
+                fx(() -> onErr.accept("发送失败：" + e.getMessage()));
+            }
         }
     }
 
     /** 监听服务端推送，例如 ORDER_UPDATED。 */
-    @SuppressWarnings("unchecked")
     public static <T> void onPush(MessageType type, Consumer<T> listener) {
-        LISTENERS.computeIfAbsent(type, k -> new CopyOnWriteArrayList<>()).add((Consumer<Object>) listener);
+        List<Consumer<JsonElement>> listeners = LISTENERS.computeIfAbsent(type, key -> new CopyOnWriteArrayList<>());
+        listeners.add(decode(type, listener));
+    }
+
+    // 接收线程把 JSON 转成具体对象，再交给 JavaFX 更新页面。
+    private static <T> Consumer<JsonElement> decode(MessageType type, Consumer<T> callback) {
+        return data -> {
+            T result = Json.fromTree(data, type.responseType());
+            fx(() -> callback.accept(result));
+        };
     }
 
     /** 切换页面时清除旧页面注册的监听，避免重复刷新。 */
@@ -92,24 +75,23 @@ public final class Net {
         LISTENERS.clear();
     }
 
-    /** 连接断开时由 Transport 调用：所有等待中的请求都以失败结束。 */
-    public static void connectionLost(String reason) {
+    /** 断开连接时通知所有还在等待响应的页面。 */
+    static void connectionLost(String reason) {
         for (String id : List.copyOf(PENDING.keySet())) {
             Pending p = PENDING.remove(id);
             if (p != null) {
-                fx(() -> p.onErr().accept("与服务端的连接已断开：" + reason));
+                fx(() -> p.onError().accept("与服务端的连接已断开：" + reason));
             }
         }
     }
 
-    private static void receive(Message m) {
+    static void receive(Message m) {
         if (m == null || m.type() == null) {
             return;
         }
         if (m.isPush()) {
-            Object data = Json.fromTree(m.data(), m.type().responseType());
-            for (Consumer<Object> l : LISTENERS.getOrDefault(m.type(), List.of())) {
-                fx(() -> l.accept(data));
+            for (Consumer<JsonElement> listener : LISTENERS.getOrDefault(m.type(), List.of())) {
+                listener.accept(m.data());
             }
             return;
         }
@@ -118,11 +100,10 @@ public final class Net {
             return;
         }
         if (m.isOk()) {
-            Object data = Json.fromTree(m.data(), p.type().responseType());
-            fx(() -> p.onOk().accept(data));
+            p.onOk().accept(m.data());
         } else {
             String reason = m.message() == null ? String.valueOf(m.code()) : m.message();
-            fx(() -> p.onErr().accept(reason));
+            fx(() -> p.onError().accept(reason));
         }
     }
 

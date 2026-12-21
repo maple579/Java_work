@@ -1,20 +1,19 @@
 package com.campus.client;
 
 import com.campus.client.net.Net;
-import com.campus.client.ui.login.LoginView;
 import com.campus.client.ui.merchant.MerchantHome;
 import com.campus.client.ui.rider.RiderHome;
 import com.campus.client.ui.student.StudentHome;
 import com.campus.common.dto.UserInfo;
+import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 
-import java.net.URL;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
-/**
- * 页面切换。各角色首页都是一个返回 Parent 的 create() 方法，内部用 FXML 还是代码布局由负责人决定。
- */
+/** 负责登录页和三个角色首页的切换。 */
 public final class Navigator {
     private static Stage stage;
 
@@ -28,28 +27,28 @@ public final class Navigator {
     }
 
     public static void showLogin() {
+        Net.clearPushListeners();
         AppContext.setCurrentUser(null);
-        show(LoginView.create(), "校园外卖 · 登录");
+        try {
+            show(FXMLLoader.load(Navigator.class.getResource("/login.fxml")), "登录");
+        } catch (IOException e) {
+            throw new UncheckedIOException("加载登录页失败", e);
+        }
     }
 
     /** 登录成功后调用，按角色进入首页。 */
     public static void goHome(UserInfo user) {
         AppContext.setCurrentUser(user);
-        String suffix = (ClientApp.isMockMode() ? " [假数据模式]" : "") + " · " + user.displayName();
         switch (user.role()) {
-            case STUDENT -> show(StudentHome.create(), "校园外卖 · 学生端" + suffix);
-            case MERCHANT -> show(MerchantHome.create(), "校园外卖 · 商家端" + suffix);
-            case RIDER -> show(RiderHome.create(), "校园外卖 · 骑手端" + suffix);
+            case STUDENT -> show(StudentHome.create(), "校园外卖学生端");
+            case MERCHANT -> show(MerchantHome.create(), "校园外卖商家端");
+            case RIDER -> show(RiderHome.create(), "校园外卖骑手端");
         }
     }
 
-    public static void show(Parent root, String title) {
-        Net.clearPushListeners();
+    private static void show(Parent root, String title) {
         Scene scene = new Scene(root);
-        URL css = Navigator.class.getResource("/css/campus.css");
-        if (css != null) {
-            scene.getStylesheets().add(css.toExternalForm());
-        }
+        scene.getStylesheets().add(Navigator.class.getResource("/css/campus.css").toExternalForm());
         stage.setScene(scene);
         stage.setTitle(title);
     }
